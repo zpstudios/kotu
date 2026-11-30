@@ -6,6 +6,7 @@
 
 | 회수할 내용 | 위치 |
 |---|---|
+| A446 글꼴 이력과 A439 메뉴·전환·Archive 유휴 재측정 | [글꼴 조사](../features/shell/design-library-A427.md#a446) · [측정·한계](../features/shell/design-library-A427.md#a439). `artifacts/a446-review/checkpoint.json`이 실제 소유자·남은 판단을 연결한다. `initial-state.json`·설정 사본·`normal-ui.json`·`baseline-restoration.json`은 새 조사 시작 조건이다. `A446InteractionProbe.cs`·`prepare-interaction.ps1`·`interaction-r1-interaction-injection.json`·`interaction-r1-build.json`은 단계 전용 계측과 빌드 식별자이며 루트 제품 변경이 아니다. `results/interaction-menu-transition-r1.json`·`interaction-archive-idle-r2.json`과 대응 actions/PNG, `summarize-interaction.ps1`·`interaction-analysis.json`은 원문·재집계다. `measurement-restoration.json`·`product-build-verification.json`에 Test 원본·공식 설정 불변·정상 검수 출력 재빌드를 기록했다. 기존 A439 덤프와 새 회차의 아직 미수집인 스택을 구분한다. |
 | A418–A435 및 A112의 요구·당시 판단 | [결과 색인](requirements-completed-index.md)에 A번호별 정본·고정 행 링크 |
 | v0.428.0–v0.433.9 제품 커밋·CI번호·배포/설치 결과·근거 파일 | [2026-11-25 HANDOVER](https://github.com/zpstudios/kotu/blob/67c4b1c834a15e45b53f8d5f8e29466dc5ce9172/docs/HANDOVER.md#L1-L38) |
 | A437 v0.434.0 배포·설치와 창 설정 복원, A438 제품 체크포인트 | [A438 커밋 당시 HANDOVER](https://github.com/zpstudios/kotu/blob/6403859a1df482d3cc4a4852166d959fd1414bee/docs/HANDOVER.md#L5-L16). A437 완료를 다시 열지 않으며 A438의 현재 설치 상태는 최신 HANDOVER를 따름 |

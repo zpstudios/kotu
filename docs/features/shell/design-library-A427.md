@@ -23,10 +23,22 @@
 
 사용자는 여전히 느리며 스킨을 위해 추가했던 계층이 남았을 가능성을 제시했다. 후속 답변으로 **메뉴·버튼 클릭과 화면 전환**을 우선 재현 대상으로 지정했다. 기존 A439의 계속 조사이며 새로운 원인 확정이 아니다. 스킨 도입 전후의 활성 템플릿·구독·레이아웃·전환 시 동기 작업을 대조하고, 과거 측정의 입력 지연 미확정·UIA 및 도구 간섭 한계를 유지한다. 비활성 디자인 구현과 저장 설정은 기존 보존 지시에 따라 남긴다.
 
+v0.441.0의 단계 복사본에만 제한된 메뉴·전환 마커와 기존 우선순위별 큐 계측을 넣었다. 라이트·DPI192·앱 배율 100%·최대화·같은 검수 폴더에서 Hardware→Settings→Archive→Hardware를 두 번 조작한 123.699초 동안, 성공한 메뉴의 Opening→Opened는 5.346–8.557ms였다. ItemClick→Loaded 뒤 첫 Rendering은 Settings 81.044/47.420ms, Archive 366.335/37.996ms, Hardware 39.236/37.635ms였다. 이는 앱 콜백 간 진행 시간이며 물리 입력·GPU 표시·탐색기 전체 준비 완료 시간이 아니다. 한 메뉴 시도는 약 9ms 안에 Opening→Closed로 끝났고 24.2초 뒤 재클릭으로 열렸다. 이를 24초 개방 지연이나 클릭 미접수로 해석하지 않는다.
+
+큐 송신 시점의 최신 ItemClick으로 모듈 구간을 나누면 High 큐의 100ms 초과 44건과 500ms 초과 36건은 모두 Archive 체류 중이었다. 최대 High/Normal 대기는 709.875/709.997ms, Rendering 간격은 754.612ms였고 해당 긴 High/Normal 구간의 GC 정지는 0이었다. Settings와 Hardware의 High 최대는 각각 16.693/65.512ms였다. 시작 메타데이터는 Hardware 루트만 관측했으므로 이후 Archive 구조의 증거로 쓰지 않는다.
+
+이어 Archive에서 메뉴를 닫고 입력·캡처 없이 기다린 회차는 실제 168.115초였다. 30초 계획은 문맥 압축으로 길어졌으며 포인터는 메뉴 버튼에 있고 tooltip이 보였다. 전후 각 5초를 뺀 158.115초에서도 High/Normal/Low 각각 500ms 초과 73건, 최대 794.787/794.813/795.734ms, Rendering 최대 887.837ms를 관측했다. 긴 큐 구간의 GC 정지는 0이지만 전체 회차의 GC 정지는 55.335ms였다. 두 회차의 overflow는 0이며 종료 시 미완료 표본은 완료 지연 집계에서 제외했다. 더 큰 최대값을 회귀 배수로 해석하지 않는다.
+
+이 유휴 회차의 측정 전 메타데이터는 TileGrid 3항목·실현 3개·캐시 0.25와 왼쪽 TreeViewList 126항목·실현 126개·캐시 4·가시 인덱스 0–54를 함께 기록했다. 루트 2,038노드에서 DesignOverlay/DesignSurface는 0이었으며 분리된 팝업·구독 상태까지 검사한 것은 아니다. 현재 MultiSkinEnabled=false로 연결·갱신 경로는 조기 반환하지만 attached property·정적 초기화·역할 메타데이터 연결은 남는다. 존재만으로 반복 대기의 원인이라고 판정하지 않는다. 폴더 트리 XAML·드라이브 줄은 스킨 직전과 같고 폴더 열거는 워커이며, 네이티브/UIA 경로와 트리·중앙 목록을 나눈 후속 대조가 필요하다.
+
+원문은 `artifacts/a446-review/results/interaction-menu-transition-r1.json`·`interaction-archive-idle-r2.json`, 대응 actions/PNG와 `interaction-analysis.json`이다. `summarize-interaction.ps1`로 재집계하며 계측/빌드 manifest와 정상 기준 화면을 함께 보존한다. 검수 앱 정상 종료 후 Test 원본 28키를 바이트 복원했고 공식 설정 46키와 공식 PID4084는 유지됐다. `measurement-restoration.json`·`product-build-verification.json`은 진단 없는 정상 Test 출력 재빌드·674소스/34글꼴·라이선스 대조를 연결한다. native DLL은 기존 공식 검증본 재사용이며 제품 전체 시험·새 공식 배포를 대신하지 않는다. 동시 공식 앱·계측·외부 UIA 등 교란은 남고 이번 반복 대기의 네이티브 스택은 아직 수집하지 않았다.
+
 <a id="a446"></a>
 ### A446 스킨 도입 전 주 글꼴 확인·복원
 
 2026-11-30 사용자는 주 글꼴이 이전과 달라 보인다고 제보하면서 기억이 잘못됐을 가능성도 열어 두고 과거 글꼴 확인과 복원을 요청했다. 스킨 직전 `f74a289`의 선언뿐 아니라 실제 화면별 유효 글꼴·설정·동봉 자산과 현재를 대조한다. 버튼·메뉴 조작부, 일반 파일명·트리·정보 텍스트, 문서 콘텐츠의 역할을 구분하며 다른 역할을 한 글꼴로 덮지 않는다. 조사로 확인한 차이만 복원하고 기존 크기·간격·강조·문서별 글꼴 선택은 보존한다. [진행·남은 판단](../../REQUIREMENTS.md#open-work) · [원요구](../../history/requirements-completed-index.md#a446)
+
+소스 대조에서 현재와 스킨 직전 v0.432.2의 공통 조작부 글꼴은 모두 `KOTU Fit, Segoe UI`이고, thinControls=true 분기는 `Segoe UI Semilight, Segoe UI`였다. KotuFit·KotuIcons·KotuIconsThin 세 동봉 파일도 Git blob이 같다. 현재 검수본의 실제 메뉴 10개가 KOTU Fit·14·굵기 400을 사용함을 확인했다. KOTU Fit은 스킨 도입보다 앞선 v0.431.4(`7f21fc4db6a3c92eeb43eb1ffeea8c0f8e695733`)의 메뉴에서 시작해 v0.432.0(`ab2352f60b60cd9464296f1ac7363f9f27a10413`)에서 공통 조작부로 확대됐다. 파일명·트리·콘텐츠는 별도 역할의 상속·명시값을 유지하며 전역 TextBlock 글꼴을 새로 덮는 경로는 확인되지 않았다. 따라서 스킨 직전과 다른 글꼴이라는 가설은 현재 근거로 뒷받침되지 않는다. 더 이전 Windows 기본 조작부 글꼴을 원하는지 확인 질문은 아직 미응답이며 제품 글꼴은 변경하지 않았다.
 
 ### 도입 전 소스 재구성과 후속 측정
 
