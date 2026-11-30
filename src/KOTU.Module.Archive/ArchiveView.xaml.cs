@@ -10,6 +10,7 @@ using Windows.Storage.Pickers;
 using Windows.System;
 using KOTU.Core.Contracts;
 using KOTU.Core.Threading;
+using KOTU.Core.Routing;
 using KOTU.Core.Jobs;
 using KOTU.Input;
 
@@ -38,7 +39,7 @@ public sealed class ArchiveRow
 /// 목록 탐색은 뷰 워커, 압축·해제와 그 준비 단계는 앱 작업 워커에서 수행한다 —
 /// UI 스레드는 결과만 반영하며 여러 선택의 암호·취소·결과는 작업별로 유지한다.
 /// </summary>
-public sealed partial class ArchiveView : UserControl, KOTU.Core.Contracts.IContentStateSource,
+public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KOTU.Core.Contracts.IContentStateSource,
     IBottomBarProvider, KOTU.Core.Contracts.IDriveStripHost, ITrayStatusProvider, IFileSizeConsumer,
     IContentCloseRequestSource, IContentOpenFailedSource, IContentInfoProvider,
     KOTU.Core.Contracts.IBackgroundJobOwner
@@ -295,6 +296,8 @@ public sealed partial class ArchiveView : UserControl, KOTU.Core.Contracts.ICont
 
     // ---------- 아카이브 열기 / 목록 ----------
 
+    public event Action<OpenedArchiveDetails>? ArchiveDetailsAvailable;
+
     private async Task LoadArchiveAsync(string path)
     {
         if (_busy || !_attached) return;
@@ -308,9 +311,14 @@ public sealed partial class ArchiveView : UserControl, KOTU.Core.Contracts.ICont
             {
                 var password = _password;
                 IReadOnlyList<ArchiveEntry> entries = [];
-                var ok = await RunOperationAsync("Reading archive...", (progress, _) =>
+                ExplorerFileIdentity? identity = null;
+                var ok = await RunOperationAsync("Reading archive...", (progress, cancellation) =>
                 {
+                    var before = ExplorerFileIdentity.ReadLocal(path, false, cancellation);
                     entries = backend.List(path, password);
+                    cancellation.ThrowIfCancellationRequested();
+                    var after = ExplorerFileIdentity.ReadLocal(path, false, cancellation);
+                    if (before is not null && before == after) identity = before;
                     progress.Report(1);
                 });
                 if (!IsCurrent(generation)) return;
@@ -327,6 +335,8 @@ public sealed partial class ArchiveView : UserControl, KOTU.Core.Contracts.ICont
                 RefreshRows();
                 StatusText.Text = $"{Path.GetFileName(path)} · {ArchiveEntryTree.FormatSize(_root.Size)} total";
                 ContentOpened?.Invoke(path); // 셸 동기화 (v0.25.0) — A22: 셸이 드라이브 줄을 내린다
+                if (IsCurrent(generation) && identity is not null && _root.Size > 0)
+                    ArchiveDetailsAvailable?.Invoke(new(path, identity, _root.Size));
                 TrayStatusChanged?.Invoke(); // A54: 트레이 = 압축 종류 · 압축률
                 return;
             }

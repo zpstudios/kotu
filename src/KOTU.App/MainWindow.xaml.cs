@@ -1595,6 +1595,7 @@ public sealed partial class MainWindow : Window
         _contentSession = session;
         ApplyTitle();
         session.ContentOpened += OnContentOpened;
+        session.ArchiveDetailsAvailable += value => ListOverlay.ColumnSession.Details.RememberArchive(value);
         session.UntitledOpened += OnUntitledOpened;
         session.UntitledWindowRequested += () => _manager.OpenUntitledDocumentInNewWindow();
         session.ContentPathChanged += OnContentPathChanged;

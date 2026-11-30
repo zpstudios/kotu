@@ -1624,7 +1624,9 @@ public sealed partial class ExplorerPane : UserControl
     /// </summary>
     private void RefreshAfterFileOp()
     {
-        if (_folder.Length > 0) NavigateTo(_folder, _extensions);
+        if (_folder.Length == 0) return;
+        _session.InvalidateDetailsForRefresh(_folder);
+        NavigateTo(_folder, _extensions);
     }
 
     /// <summary>

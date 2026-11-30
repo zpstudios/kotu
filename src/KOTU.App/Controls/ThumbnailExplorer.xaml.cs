@@ -661,6 +661,8 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// </summary>
     public void ShowEntries(string folder, IReadOnlyList<ExplorerListing.Entry> entries)
     {
+        CancelDetailsRequests();
+        _detailsEntries.Clear();
         CancelBackgroundFocus();
         ++_surfaceFocusRevision;
         _menuGeneration++;
@@ -687,6 +689,8 @@ public sealed partial class ThumbnailExplorer : UserControl
         {
             UpdateListLayout();
             var reuse = ExplorerEntryVm.Reconcile(_vms, entries, InitializeListEntry);
+            // 목록 교체 때만 갱신한다. 스크롤/레이아웃의 현재 VM 검사는 상수 시간이다.
+            _detailsEntries.UnionWith(_vms);
             RefreshChecks();
             DiagTrace.Write("reuse", $"tiles full={(full ? 1 : 0)} patch={(full ? 0 : 1)} reused={reuse.Reused} created={reuse.Created} removed={reuse.Removed}");
             EmptyText.Text = "No matching files here"; // A243 — ShowLoading의 "Loading..."을 원문구로 복원
@@ -735,6 +739,8 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// </summary>
     public void ShowLoading(string folder)
     {
+        CancelDetailsRequests();
+        _detailsEntries.Clear();
         CancelBackgroundFocus();
         SyncSortTools();
         KeepGridFocusBeforeRemovingTiles();
@@ -1230,7 +1236,9 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// <summary>조작 후 갱신 — 폴더 상태의 단일 원본(좌 리스트)을 셸이 다시 항해시키는 A93 경로.</summary>
     private void RefreshViaShell()
     {
-        if (CurrentFolder is { Length: > 0 } folder) FolderActivated?.Invoke(folder);
+        if (CurrentFolder is not { Length: > 0 } folder) return;
+        ColumnSession?.InvalidateDetailsForRefresh(folder);
+        FolderActivated?.Invoke(folder);
     }
 
     /// <summary>

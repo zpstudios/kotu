@@ -6,21 +6,21 @@ namespace KOTU.Core.Routing;
 public sealed record ExplorerColumnLayout(
     bool SizeVisible = true, bool TypeVisible = true, bool CreatedVisible = true, bool ModifiedVisible = true,
     bool CustomWidths = false, double NameWeight = 1, double SizeWeight = 32, double TypeWeight = 32,
-    double CreatedWeight = 34, double ModifiedWeight = 34)
+    double CreatedWeight = 34, double ModifiedWeight = 34, bool DetailsVisible = false, double DetailsWeight = 34)
 {
-    public enum Column { Name, Size, Type, Created, Modified }
+    public enum Column { Name, Size, Type, Created, Modified, Details }
     public const string Prefix = "explorer.columns.v1.";
     public static ExplorerColumnLayout Default { get; } = new();
     public static IReadOnlyList<Column> Order { get; } = Array.AsReadOnly(Enum.GetValues<Column>());
     public bool IsVisible(Column column) => column switch
     {
         Column.Name => true, Column.Size => SizeVisible, Column.Type => TypeVisible,
-        Column.Created => CreatedVisible, Column.Modified => ModifiedVisible, _ => false,
+        Column.Created => CreatedVisible, Column.Modified => ModifiedVisible, Column.Details => DetailsVisible, _ => false,
     };
     public double Weight(Column column) => column switch
     {
         Column.Name => NameWeight, Column.Size => SizeWeight, Column.Type => TypeWeight,
-        Column.Created => CreatedWeight, Column.Modified => ModifiedWeight, _ => 1,
+        Column.Created => CreatedWeight, Column.Modified => ModifiedWeight, Column.Details => DetailsWeight, _ => 1,
     };
     public static double Minimum(Column column) => column switch
     {
@@ -30,13 +30,14 @@ public sealed record ExplorerColumnLayout(
     {
         Column.Size => this with { SizeVisible = visible }, Column.Type => this with { TypeVisible = visible },
         Column.Created => this with { CreatedVisible = visible }, Column.Modified => this with { ModifiedVisible = visible },
+        Column.Details => this with { DetailsVisible = visible },
         _ => this,
     };
     private ExplorerColumnLayout WithWeight(Column column, double weight) => column switch
     {
         Column.Name => this with { NameWeight = weight }, Column.Size => this with { SizeWeight = weight },
         Column.Type => this with { TypeWeight = weight }, Column.Created => this with { CreatedWeight = weight },
-        Column.Modified => this with { ModifiedWeight = weight }, _ => this,
+        Column.Modified => this with { ModifiedWeight = weight }, Column.Details => this with { DetailsWeight = weight }, _ => this,
     };
     public static string Key(Column column, string field) => Prefix + column.ToString().ToLowerInvariant() + "." + field;
     private static double SafeWeight(double value, double fallback) =>
@@ -46,7 +47,7 @@ public sealed record ExplorerColumnLayout(
         var result = Default with { CustomWidths = settings.Get(Prefix + "custom", false) };
         foreach (var column in Order)
         {
-            if (column != Column.Name) result = result.WithVisibility(column, settings.Get(Key(column, "visible"), true));
+            if (column != Column.Name) result = result.WithVisibility(column, settings.Get(Key(column, "visible"), Default.IsVisible(column)));
             result = result.WithWeight(column, SafeWeight(settings.Get(Key(column, "weight"), Default.Weight(column)), Default.Weight(column)));
         }
         return result;
@@ -55,7 +56,7 @@ public sealed record ExplorerColumnLayout(
     // 폭은 행 전체 기준이다. 체크·아이콘·좌우 여백 68 DIP와 표시된 메타데이터의 간격만 뺀다.
     public double[] Measure(double rowWidth)
     {
-        var result = new double[5];
+        var result = new double[Order.Count];
         var visible = Order.Where(IsVisible).ToArray();
         var available = double.IsFinite(rowWidth) ? Math.Max(0, Math.Min(rowWidth, 1_000_000) - 68) : 0;
         var minimum = visible.Sum(Minimum);

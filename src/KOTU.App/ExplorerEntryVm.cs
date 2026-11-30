@@ -94,6 +94,7 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     {
         _listColumns.SizeVisible ? ListSize : "", _listColumns.TypeVisible ? ListType : "",
         _listColumns.CreatedVisible ? ListCreated : "", _listColumns.ModifiedVisible ? ListModified : "",
+        _listColumns.DetailsVisible ? ListDetails : "",
     }.Where(value => value.Length > 0));
 
     // 모든 행의 기하는 실체화 전에 준비하며 숨긴 열은 간격까지 함께 제거한다.
@@ -102,12 +103,24 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     private double[] _listWidths = ExplorerColumnLayout.Default.Measure(800);
     public Microsoft.UI.Xaml.Visibility ListSummaryVisibility => _narrowList
         ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-    public int ListNameSpan => _narrowList ? 5 : 1;
+    private ExplorerDetails? _listDetails;
+    public string ListDetails => _listDetails?.Text ?? "";
+    public string ListDetailsTooltip => _listColumns.DetailsVisible ? _listDetails?.Tooltip ?? "" : "";
+    internal void SetListDetails(ExplorerDetails? value)
+    {
+        if (_listDetails == value) return;
+        _listDetails = value;
+        foreach (var name in new[] { nameof(ListDetails), nameof(ListDetailsTooltip), nameof(ListSummary) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+    public int ListNameSpan => _narrowList ? 6 : 1;
     public double ListRowHeight => _narrowList ? 44 : 32;
     public Microsoft.UI.Xaml.GridLength ListSizeWidth => new(_narrowList ? 0 : _listWidths[1]);
     public Microsoft.UI.Xaml.GridLength ListTypeWidth => new(_narrowList ? 0 : _listWidths[2]);
     public Microsoft.UI.Xaml.GridLength ListCreatedWidth => new(_narrowList ? 0 : _listWidths[3]);
     public Microsoft.UI.Xaml.GridLength ListModifiedWidth => new(_narrowList ? 0 : _listWidths[4]);
+    public Microsoft.UI.Xaml.GridLength ListDetailsWidth => new(_narrowList ? 0 : _listWidths[5]);
+    public Microsoft.UI.Xaml.Visibility ListDetailsVisibility => ColumnVisibility(ExplorerColumnLayout.Column.Details);
     public Microsoft.UI.Xaml.Visibility ListSizeVisibility => ColumnVisibility(ExplorerColumnLayout.Column.Size);
     public Microsoft.UI.Xaml.Visibility ListTypeVisibility => ColumnVisibility(ExplorerColumnLayout.Column.Type);
     public Microsoft.UI.Xaml.Visibility ListCreatedVisibility => ColumnVisibility(ExplorerColumnLayout.Column.Created);
@@ -124,7 +137,8 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
         foreach (var name in new[] { nameof(ListSummaryVisibility), nameof(ListSummary),
             nameof(ListNameSpan), nameof(ListSizeWidth), nameof(ListTypeWidth), nameof(ListModifiedWidth),
             nameof(ListCreatedWidth), nameof(ListRowHeight), nameof(ListSizeVisibility), nameof(ListTypeVisibility),
-            nameof(ListCreatedVisibility), nameof(ListModifiedVisibility) })
+            nameof(ListCreatedVisibility), nameof(ListModifiedVisibility), nameof(ListDetailsWidth),
+            nameof(ListDetailsVisibility), nameof(ListDetailsTooltip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 

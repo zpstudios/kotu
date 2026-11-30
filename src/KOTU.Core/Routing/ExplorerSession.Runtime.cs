@@ -141,7 +141,11 @@ public sealed partial class ExplorerSession : IDisposable
             if (!IsCurrent(generation)) return;
             DiagTrace.Write("nav", $"scan done {folder} count={entries!.Count}");
             if (fromWatch && !folderChanged && changes is not null)
+            {
+                // 감시가 알린 내용 변경은 크기/시각이 같아도 보존하지 않는다.
+                Details.Invalidate(Entries.Where(entry => changes.Contains(entry.Path)).Select(entry => entry.Path));
                 entries = ExplorerReuse.Entries(Entries, entries!, changes);
+            }
             AcceptScan(entries!);
             ArrangeFromScan();
             AdvanceViewGeneration();
@@ -375,6 +379,7 @@ public sealed partial class ExplorerSession : IDisposable
         TearDownWatch();
         _watchProbe.Dispose();
         _services?.Dispose();
+        Details.Dispose();
         Updated = null;
         NavigationStarted = null;
         ViewChanged = null;

@@ -46,8 +46,8 @@ public sealed partial class ExplorerSession
         if (current == defaults) return false;
         foreach (var column in ExplorerColumnLayout.Order)
         {
-            if (column != ExplorerColumnLayout.Column.Name && !current.IsVisible(column))
-                PreferenceStore.Set(ExplorerColumnLayout.Key(column, "visible"), true);
+            if (column != ExplorerColumnLayout.Column.Name && current.IsVisible(column) != defaults.IsVisible(column))
+                PreferenceStore.Set(ExplorerColumnLayout.Key(column, "visible"), defaults.IsVisible(column));
             if (current.Weight(column) != defaults.Weight(column))
                 PreferenceStore.Set(ExplorerColumnLayout.Key(column, "weight"), defaults.Weight(column));
         }

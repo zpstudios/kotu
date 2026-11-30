@@ -1,4 +1,3 @@
-using System.Text;
 using Windows.Data.Pdf;
 using Windows.Storage;
 using KOTU.Core.Contracts;
@@ -37,23 +36,6 @@ public static class DocumentQuickInfo
     /// (앞 64KB가 전부 ASCII인 파일은 UTF-8로 분류된다 — ReadTextSmart의 결론과 같은 방향).
     /// </summary>
     private const int DetectBytes = 64 * 1024;
-
-    /// <summary>
-    /// 정보 패널의 줄 수·글자 수 계산에 읽는 상한 — DocumentView.MaxBytes(4MB)와 같은 값이다.
-    /// 에디터가 4MB까지만 읽어 그 뒤를 보여 주지 않으므로, 정보 패널이 그보다 많이 읽어
-    /// "화면에 없는 줄까지 센 값"을 내면 두 표시가 어긋난다. 상한을 넘는 파일은 줄 수·글자 수를
-    /// <b>빈칸</b>으로 둔다(잘린 앞부분의 수치를 전체인 척 내지 않는다 — 인코딩·줄바꿈은
-    /// 앞부분만으로 성립하므로 그대로 낸다).
-    /// </summary>
-    private const int CountBytes = 4 * 1024 * 1024;
-
-    // 인코딩 판정 이름 — 표시 값이자 디코드 분기 키라 오타가 곧 결함이다(상수로 고정).
-    // ReadTextSmart의 TextEncodingKind 다섯 갈래와 1:1이다.
-    private const string Utf8BomName = "UTF-8 BOM";
-    private const string Utf16LeName = "UTF-16 LE";
-    private const string Utf16BeName = "UTF-16 BE";
-    private const string Utf8Name = "UTF-8";
-    private const string Cp949Name = "CP949";
 
     /// <summary>열림 축(DocumentView)이 이미 아는 값으로 채우는 행의 라벨 — 오타 방지용 상수.</summary>
     public const string PageCountLabel = "Pages";
@@ -248,14 +230,8 @@ public static class DocumentQuickInfo
 
     // ---------- 텍스트·마크다운·HTML 갈래 ----------
 
-    /// <summary>
-    /// 텍스트 갈래에서 우리가 실제로 계산하는 값. 전부 null이면 라벨만 나열된다.
-    /// 포맷이 정의하는 속성이 아니라 <b>계산값</b>이므로 라벨을 늘리지 않는다(A329 명시).
-    /// </summary>
-    private sealed record TextStats(string? Encoding, string? NewLine, int? Lines, int? Characters);
-
     /// <summary>텍스트 표시 행 조립 — 값 없음(읽기 실패·상한 초과)도 라벨 행은 남는다.</summary>
-    private static List<ContentInfoItem> BuildTextRowsFrom(TextStats? stats)
+    private static List<ContentInfoItem> BuildTextRowsFrom(SavedTextStatistics.Stats? stats)
     {
         var rows = new List<ContentInfoItem>();
         void Row(string label, string? value) =>
@@ -269,41 +245,19 @@ public static class DocumentQuickInfo
     }
 
     /// <summary>
-    /// 인코딩·줄바꿈·줄 수·글자 수를 한 번의 읽기로 계산한다(상한 CountBytes).
+    /// 인코딩·줄바꿈·줄 수·글자 수를 공통 계산으로 읽는다(상한 4MiB).
     /// 판정 규칙은 ReadTextSmart·<see cref="TryGetEncodingName"/>과 같고, 상한을 넘는 파일은
-    /// 줄 수·글자 수만 빈칸으로 둔다(에디터도 앞 4MB만 보여 준다 — 상수 주석 참고).
+    /// 기존 정보 패널 정책대로 줄 수·글자 수만 빈칸으로 둔다.
     /// 읽기·디코드 실패는 null(= 라벨만) — 예외를 밖으로 던지지 않는다.
     /// </summary>
-    private static TextStats? ReadTextStats(string path)
+    private static SavedTextStatistics.Stats? ReadTextStats(string path)
     {
         try
         {
-            using var stream = SharedRead.Open(path); // A353: 쓰는 중인 파일도 열린다
-            // 빈 파일은 판정할 바이트가 없다 — 인코딩·줄바꿈은 빈칸이지만 "0자 1줄"은 사실이다
-            // (에디터가 여는 모습과 같다 — CountLines("") = 1).
-            if (stream.Length == 0) return new TextStats(null, null, 1, 0);
-
-            var truncated = stream.Length > CountBytes;
-            var bytes = new byte[(int)Math.Min(stream.Length, CountBytes)];
-            stream.ReadExactly(bytes);
-
-            var kind = DetectKind(bytes, truncated);
-            var text = Decode(bytes, kind);
-            if (text is null) return new TextStats(kind, null, null, null);
-
-            // 줄바꿈 스타일: 첫 줄바꿈 기준(ReadTextSmart와 같은 셈법). 줄바꿈이 아예 없으면
-            // 관측된 값이 없으므로 빈칸이다 — 저장 시 기본값(CRLF)은 표시 축의 값이 아니다.
-            var lf = text.IndexOf('\n');
-            var newline = lf > 0 && text[lf - 1] == '\r' ? "CRLF" : lf >= 0 ? "LF" : null;
-
-            return truncated
-                ? new TextStats(kind, newline, null, null)
-                : new TextStats(kind, newline, CountLines(text), text.Length);
+            using var stream = SharedRead.Open(path);
+            return SavedTextStatistics.Read(stream);
         }
-        catch
-        {
-            return null; // 읽기 실패(잠김·권한·삭제 경합 등) = 라벨만
-        }
+        catch { return null; }
     }
 
     /// <summary>
@@ -322,103 +276,12 @@ public static class DocumentQuickInfo
             var truncated = stream.Length > DetectBytes;
             var bytes = new byte[(int)Math.Min(stream.Length, DetectBytes)];
             stream.ReadExactly(bytes);
-            return DetectKind(bytes, truncated);
+            return SavedTextStatistics.DetectKind(bytes, truncated);
         }
         catch
         {
             return null; // 읽기 실패(잠김·권한·삭제 경합 등) = 조각 생략
         }
-    }
-
-    /// <summary>
-    /// 바이트 앞부분에서 인코딩 이름을 판정한다 — BOM 우선, 없으면 엄격 UTF-8 시도,
-    /// 깨질 때만 CP949로 분류(ReadTextSmart와 같은 소거법).
-    /// truncated = 상한에서 잘렸다는 표지: 꼬리의 불완전한 UTF-8 시퀀스를 떼고 검사해야
-    /// 진짜 UTF-8이 CP949로 오판되지 않는다(전체를 읽은 파일의 불완전한 꼬리는 진짜 손상이므로
-    /// 그대로 검사에 넣는다 — ReadTextSmart와 같은 결론이 나오는 방향).
-    /// </summary>
-    private static string DetectKind(byte[] bytes, bool truncated)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-            return Utf8BomName;
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-            return Utf16LeName;
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-            return Utf16BeName;
-
-        var length = truncated ? TrimIncompleteUtf8Tail(bytes) : bytes.Length;
-        try
-        {
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
-                .GetString(bytes, 0, length);
-            return Utf8Name;
-        }
-        catch (DecoderFallbackException)
-        {
-            return Cp949Name; // 레거시 한글 — ReadTextSmart와 같은 소거법 분류
-        }
-    }
-
-    /// <summary>
-    /// 판정 결과대로 디코드한다(줄 수·글자 수 계산용 — 표시 문자열이 아니다).
-    /// CP949는 코드페이지 제공자를 직접 꺼내 쓴다(Cp949ZipReader·SubtitleCharset과 같은 관용구 —
-    /// Encoding.RegisterProvider 여부에 기대지 않는다: 이 클래스는 셸에서도 불린다).
-    /// 실패·제공자 부재는 null = 줄 수·글자 수만 빈칸.
-    /// </summary>
-    private static string? Decode(byte[] bytes, string kind)
-    {
-        try
-        {
-            return kind switch
-            {
-                Utf8BomName => Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3),
-                Utf16LeName => Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2),
-                Utf16BeName => Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2),
-                Utf8Name => Encoding.UTF8.GetString(bytes),
-                _ => CodePagesEncodingProvider.Instance.GetEncoding(949)?.GetString(bytes),
-            };
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// 논리 줄 수 — DocumentView.CountLines·EditorDecor.EnsureLineStarts와 같은 셈법
-    /// (CRLF는 한 개행, 끝 개행 뒤의 빈 마지막 줄도 한 줄). 상한(CountBytes) 안에서만 부른다.
-    /// </summary>
-    private static int CountLines(string text)
-    {
-        var lines = 1;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c != '\r' && c != '\n') continue;
-            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
-            lines++;
-        }
-        return lines;
-    }
-
-    /// <summary>
-    /// 버퍼 끝의 불완전한 UTF-8 시퀀스를 제외한 길이. 끝에서 최대 3바이트의 연속 바이트
-    /// (상위 2비트 = 0x80)를 거슬러 리드 바이트를 찾고, 그 시퀀스의 기대 길이가 버퍼를 넘으면
-    /// 리드 바이트 앞에서 자른다. 리드 바이트가 ASCII거나 형식 불량이면 자르지 않는다 —
-    /// 엄격 디코드가 원래 규칙대로 판정한다.
-    /// </summary>
-    private static int TrimIncompleteUtf8Tail(byte[] bytes)
-    {
-        for (var i = bytes.Length - 1; i >= 0 && i >= bytes.Length - 4; i--)
-        {
-            if ((bytes[i] & 0xC0) == 0x80) continue; // 연속 바이트 — 더 거슬러 간다
-            var expected = (bytes[i] & 0xE0) == 0xC0 ? 2
-                : (bytes[i] & 0xF0) == 0xE0 ? 3
-                : (bytes[i] & 0xF8) == 0xF0 ? 4
-                : 1; // ASCII 또는 불량 리드 — 불완전으로 보지 않는다
-            return bytes.Length - i < expected ? i : bytes.Length;
-        }
-        return bytes.Length; // 끝 4바이트가 전부 연속 바이트 — 불량이므로 그대로 검사
     }
 
     // ---------- 값 변환 헬퍼 (VideoQuickInfo와 같은 규칙) ----------

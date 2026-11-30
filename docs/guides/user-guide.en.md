@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.440.0.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.441.0.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -746,6 +746,19 @@ Entering or leaving full screen keeps the panel arrangement ([1.1](#11-screen-mo
 ---
 
 ## 5. The built-in file browser
+
+In the centre **List** view, choose **Columns → Details** to show extra file information. It is off
+by default; **Restore default layout** turns it off again. The column keeps the existing row
+height, selection, checks and scroll position. In a narrow list its value joins the existing
+summary line, with an ellipsis when needed. Details cannot be used for sorting.
+
+For saved `.txt .md .markdown .log .ini .html .htm` files up to **4 MiB**, Details shows logical
+lines, including an empty line after a final line ending. These are file lines, not wrapped or
+rendered lines or unsaved edits. ZIP files show a rounded percentage: archive size divided by
+uncompressed size, so values above 100% are possible. For 7z and RAR, the value becomes available
+after you successfully open the archive in the same window. It can remain after closing the
+archive, until the file changes or you refresh. Unsupported, unavailable and online-only values
+stay blank; browsing does not open 7z/RAR archives or ask for their passwords.
 
 Open a module without a file and the window becomes a file browser: folder tree and file list on the
 left, thumbnails in the centre, and file information on the right — both panels are open to start

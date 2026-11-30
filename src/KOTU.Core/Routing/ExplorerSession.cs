@@ -24,6 +24,7 @@ public sealed partial class ExplorerSession
     public event Action? ChecksChanged;
 
     public int MetadataGeneration { get; private set; }
+    public ExplorerDetailsCache Details { get; } = new();
     public BrowseCheckSummary CheckSummary => new(_checkedPaths.Count, CheckedPathsInView().Count);
 
     public string CurrentFolder { get; private set; } = string.Empty;
@@ -191,10 +192,21 @@ public sealed partial class ExplorerSession
     public void AcceptScan(IReadOnlyList<ExplorerListing.Entry> entries)
     {
         ++MetadataGeneration;
+        var incoming = entries.ToDictionary(entry => entry.Path, StringComparer.OrdinalIgnoreCase);
+        var changed = Entries.Where(old => !incoming.TryGetValue(old.Path, out var next) || !ExplorerReuse.SameState(old, next))
+            .Select(old => old.Path).ToArray();
+        if (changed.Length > 0) Details.Invalidate(changed);
         Entries = entries;
         if (_checkedPaths.Count == 0) return;
         var alive = new HashSet<string>(entries.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
         _checkedPaths.RemoveWhere(path => !alive.Contains(path));
+    }
+
+    /// <summary>화면 복귀 재탐색과 달리 명시 갱신·파일 조작은 저장한 Details 값을 폐기한다.</summary>
+    public void InvalidateDetailsForRefresh(string? folder)
+    {
+        if (_disposed || !IsDisplayingFolder(folder)) return;
+        Details.Invalidate(Entries.Select(entry => entry.Path));
     }
 
     /// <summary>Scans and extension changes restart stable ties from the raw scan order.</summary>

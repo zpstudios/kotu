@@ -19,6 +19,7 @@ public sealed class ContentContractSession : IDisposable
         Content = content;
         _dispatch = dispatch;
         _isCurrent = isCurrent;
+        if (content is IArchiveDetailsSource archive) archive.ArchiveDetailsAvailable += OnArchiveDetailsAvailable;
         if (content is IContentStateSource sourceContentOpened) sourceContentOpened.ContentOpened += OnContentOpened;
         if (content is IContentPathChangedSource sourceContentPathChanged) sourceContentPathChanged.ContentPathChanged += OnContentPathChanged;
         if (content is ICurrentPathSource sourceCurrentPathChanged) sourceCurrentPathChanged.CurrentPathChanged += OnCurrentPathChanged;
@@ -38,6 +39,9 @@ public sealed class ContentContractSession : IDisposable
         if (content is IWindowShrinkSource sourceShrinkToMinRequested) sourceShrinkToMinRequested.ShrinkToMinRequested += OnShrinkToMinRequested;
         if (content is IMediaTransportTarget sourceNeighborsChanged) sourceNeighborsChanged.NeighborsChanged += OnNeighborsChanged;
     }
+
+    public event Action<OpenedArchiveDetails>? ArchiveDetailsAvailable;
+    private void OnArchiveDetailsAvailable(OpenedArchiveDetails value) => Dispatch(() => ArchiveDetailsAvailable?.Invoke(value));
 
     public event Action<string>? ContentOpened;
     private void OnContentOpened(string value) => Dispatch(() => ContentOpened?.Invoke(value));
@@ -129,6 +133,7 @@ public sealed class ContentContractSession : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        if (Content is IArchiveDetailsSource archive) archive.ArchiveDetailsAvailable -= OnArchiveDetailsAvailable;
         if (Content is IContentStateSource sourceContentOpened) sourceContentOpened.ContentOpened -= OnContentOpened;
         if (Content is IContentPathChangedSource sourceContentPathChanged) sourceContentPathChanged.ContentPathChanged -= OnContentPathChanged;
         if (Content is ICurrentPathSource sourceCurrentPathChanged) sourceCurrentPathChanged.CurrentPathChanged -= OnCurrentPathChanged;

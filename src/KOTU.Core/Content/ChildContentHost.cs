@@ -3,7 +3,7 @@ using KOTU.Core.Contracts;
 namespace KOTU.Core.Content;
 
 /// <summary>중첩 콘텐츠의 계약과 열린 경로를 소유한다. XAML과 실제 워커 해제는 뷰의 책임이다.</summary>
-public sealed class ChildContentHost : IFileSizeConsumer, IContentStateSource, IContentInfoProvider, ICloseGuard,
+public sealed class ChildContentHost : IArchiveDetailsSource, IFileSizeConsumer, IContentStateSource, IContentInfoProvider, ICloseGuard,
     ITrayStatusProvider, IPlaybackStateSource, IPrintPageProvider, IUntitledContentSource,
     IContentPathChangedSource, IContentInfoChangedSource, IBrowseOrderConsumer,
     ICurrentPathSource, IMediaTransportTarget, IContentCloseRequestSource, IContentOpenFailedSource, IEditorEscapeSource, IEditorPanelShortcutSource, IEditorFullscreenShortcutSource, IFullscreenToggleSource
@@ -17,6 +17,7 @@ public sealed class ChildContentHost : IFileSizeConsumer, IContentStateSource, I
     public object? Child => _session?.Content;
     public string? OpenedPath { get; private set; }
     public event Action? StateChanged;
+    public event Action<OpenedArchiveDetails>? ArchiveDetailsAvailable;
     public event Action<string>? ContentOpened;
     public event Action<string>? ContentPathChanged;
     public event Action<string>? CurrentPathChanged;
@@ -53,6 +54,7 @@ public sealed class ChildContentHost : IFileSizeConsumer, IContentStateSource, I
             StateChanged?.Invoke();
             if (ReferenceEquals(_session, session)) ContentOpened?.Invoke(path);
         };
+        session.ArchiveDetailsAvailable += value => ArchiveDetailsAvailable?.Invoke(value);
         session.UntitledOpened += () =>
         {
             OpenedPath = null;

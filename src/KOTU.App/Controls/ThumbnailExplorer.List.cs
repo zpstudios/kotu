@@ -33,6 +33,7 @@ public sealed partial class ThumbnailExplorer
     private void InitializeListSurface()
     {
         InitializeBackgroundFocusSettlement();
+        InitializeDetails();
         DetailList.Tag = HotkeySupport.PassThroughTag;
         DetailList.PreviewKeyDown += OnParentTilePreviewKeyDown;
         DetailList.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnGridKeyDown), true);
@@ -82,6 +83,7 @@ public sealed partial class ThumbnailExplorer
             return;
         }
         CancelBackgroundFocus();
+        CancelDetailsRequests();
         CancelColumnDrag();
         CommitUserAnchor();
         var previous = CaptureDisplaySelection(true);
@@ -103,6 +105,7 @@ public sealed partial class ThumbnailExplorer
         _lastPress = null;
         SyncViewTools();
         if (restore) SavePresentation(previous);
+        QueueDetails();
     }
 
     private void OnListContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -113,6 +116,7 @@ public sealed partial class ThumbnailExplorer
         if (args.ItemContainer is not SelectorItem item) return;
         if (args.InRecycleQueue)
         {
+            CancelDetailsRequests(item);
             if (item.ContentTemplateRoot is Grid root) ExplorerRenameBox.ForceFinish(ContentHostOf(root));
             item.AllowDrop = false;
             return;
@@ -128,7 +132,8 @@ public sealed partial class ThumbnailExplorer
         EnsureTileHooks(item);
         item.CanDrag = item.IsDoubleTapEnabled = true;
         item.AllowDrop = vm.IsFolder;
-        // No RegisterUpdateCallback: all list values are already in Entry.
+        // Details 요청과 통지는 CCC가 반환한 뒤에만 실행한다.
+        QueueDetails();
     }
 
     private void InitializeListEntry(ExplorerEntryVm vm)
@@ -197,6 +202,7 @@ public sealed partial class ThumbnailExplorer
     private void OnPresentationLayout(object? sender, object args)
     {
         SyncListHeaderBounds();
+        QueueDetails();
         if (_columnDrag is null && ColumnSession is { } session && session.Columns != _columnLayout)
             QueueColumnGeometry();
         var scroll = FindRetryDescendant<ScrollViewer>(ActiveItems);
@@ -243,6 +249,7 @@ public sealed partial class ThumbnailExplorer
     private void OnPresentationScroll(object? sender, ScrollViewerViewChangedEventArgs args)
     {
         if (!ReferenceEquals(sender, _presentationScroll)) return;
+        QueueDetails();
         _anchorScrollIntermediate = args.IsIntermediate;
         _anchorCaptureRevision++;
         _scrollState.InvalidatePhysicalSample();

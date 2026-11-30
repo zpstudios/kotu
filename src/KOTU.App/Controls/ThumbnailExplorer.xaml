@@ -235,7 +235,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="28" /><ColumnDefinition Width="24" /><ColumnDefinition Width="*" />
                     <ColumnDefinition Width="80" /><ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="130" /><ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="130" /><ColumnDefinition Width="130" /><ColumnDefinition Width="0" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="SortNameHeader" Grid.Column="2" MinWidth="0" MinHeight="0" Padding="0"
                         BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
@@ -257,6 +257,9 @@
                         BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                     <TextBlock x:Name="SortModifiedHeaderText" FontFamily="{StaticResource KotuControlFontFamily}" Text="Modified" FontSize="12" TextTrimming="CharacterEllipsis" />
                 </Button>
+                <TextBlock x:Name="DetailsHeader" Grid.Column="7" Margin="8,0,0,0" Text="Details" FontSize="12"
+                           FontFamily="{StaticResource KotuControlFontFamily}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" Visibility="Collapsed" />
             </Grid>
         <ListView x:Name="DetailList" Grid.Row="1" Visibility="Collapsed" IsTabStop="True"
                   Background="Transparent" SelectionMode="Extended"
@@ -276,6 +279,7 @@
                             <ColumnDefinition Width="{x:Bind ListTypeWidth, Mode=OneWay}" />
                             <ColumnDefinition Width="{x:Bind ListCreatedWidth, Mode=OneWay}" />
                             <ColumnDefinition Width="{x:Bind ListModifiedWidth, Mode=OneWay}" />
+                            <ColumnDefinition Width="{x:Bind ListDetailsWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <CheckBox Margin="0,0,8,0" Grid.RowSpan="2" IsChecked="{x:Bind IsChecked, Mode=OneWay}" Click="OnTileCheckClick"
@@ -304,7 +308,13 @@
                         <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowModifiedText" Margin="8,0,0,0" Grid.Column="6" Text="{x:Bind ListModified}" FontSize="12"
                                    Visibility="{x:Bind ListModifiedVisibility, Mode=OneWay}"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowSummaryText" Grid.Column="2" Grid.Row="1" Grid.ColumnSpan="5"
+                        <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowDetailsText" Margin="8,0,0,0" Grid.Column="7"
+                                   Text="{x:Bind ListDetails, Mode=OneWay}" FontSize="12"
+                                   ToolTipService.ToolTip="{x:Bind ListDetailsTooltip, Mode=OneWay}"
+                                   Visibility="{x:Bind ListDetailsVisibility, Mode=OneWay}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowSummaryText" Grid.Column="2" Grid.Row="1" Grid.ColumnSpan="6"
+                                   ToolTipService.ToolTip="{x:Bind ListDetailsTooltip, Mode=OneWay}"
                                    Text="{x:Bind ListSummary, Mode=OneWay}" FontSize="11" Opacity="0.65"
                                    Visibility="{x:Bind ListSummaryVisibility, Mode=OneWay}"
                                    TextTrimming="CharacterEllipsis" />

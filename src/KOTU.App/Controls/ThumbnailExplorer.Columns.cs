@@ -41,7 +41,7 @@ public sealed partial class ThumbnailExplorer
         var menu = new MenuFlyout();
         foreach (var column in ExplorerColumnLayout.Order.Where(column => column != Column.Name))
         {
-            var item = new ToggleMenuFlyoutItem { Text = column.ToString(), IsChecked = true };
+            var item = new ToggleMenuFlyoutItem { Text = column.ToString(), IsChecked = _columnLayout.IsVisible(column) };
             item.Click += (_, _) =>
             {
                 if (CanEditColumns()) ColumnSession?.SetColumnVisible(CurrentFolder, column, item.IsChecked);
@@ -60,7 +60,8 @@ public sealed partial class ThumbnailExplorer
         menu.Items.Add(reset);
         menu.Opening += (_, _) => RefreshColumns();
         ColumnsButton.Flyout = menu;
-        foreach (var column in ExplorerColumnLayout.Order.Where(column => column != Column.Modified))
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DetailsHeader, "Details");
+        foreach (var column in ExplorerColumnLayout.Order.Where(column => column != Column.Details))
         {
             // 독립 경계는 정렬 버튼의 자식이 아니다. 포인터·키 입력은 경계에서만 처리한다.
             var boundary = new ContentControl
@@ -116,13 +117,15 @@ public sealed partial class ThumbnailExplorer
 
     private void ApplyColumnGeometry()
     {
+        if (!_columnLayout.DetailsVisible) CancelDetailsRequests();
         _columnWidths = _columnLayout.Measure(_columnRowWidth);
+        QueueDetails();
         foreach (var vm in _vms) vm.SetListColumns(_narrowList, _columnLayout, _columnWidths);
         var focused = XamlRoot is { } xamlRoot ? FocusManager.GetFocusedElement(xamlRoot) : null;
         var visible = ExplorerColumnLayout.Order.Where(_columnLayout.IsVisible).ToArray();
         foreach (var column in ExplorerColumnLayout.Order)
         {
-            var header = _sortHeaders[SortKeyFor(column)].Button;
+            FrameworkElement header = column == Column.Details ? DetailsHeader : _sortHeaders[SortKeyFor(column)].Button;
             var shown = _columnLayout.IsVisible(column);
             if (!shown && focused is not null && IsToolDescendant(focused, header)) SortKeyButton.Focus(FocusState.Programmatic);
             header.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;

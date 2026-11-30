@@ -75,9 +75,10 @@ public static class ArchiveQuickInfo
     /// 저장 방식(무압축)·오버헤드 때문에 100을 넘을 수 있다 — 그대로 돌려준다.
     /// 읽기 실패(손상·암호 헤더 등)나 원본 합 0(빈 zip)은 -1 = 표시 생략.
     /// </summary>
-    public static int TryGetZipCompressionPercent(string archivePath)
+    public static int TryGetZipCompressionPercent(string archivePath, CancellationToken cancellation = default)
     {
-        var stats = ReadZipStats(archivePath);
+        var stats = ReadZipStats(archivePath, cancellation);
+        cancellation.ThrowIfCancellationRequested();
         if (stats is not { UncompressedSize: > 0 }) return -1;
         return CompressionPercent(archivePath, stats.UncompressedSize) ?? -1;
     }
@@ -122,8 +123,9 @@ public static class ArchiveQuickInfo
     /// Cp949ZipReader.TryList와 같은 경로). zip이 아니거나 읽기 실패(손상·암호 헤더 등)면 null.
     /// 폴더 항목을 아예 기록하지 않는 zip도 있어 Folders가 0으로 나올 수 있다 — 정상이다.
     /// </summary>
-    private static ContentStats? ReadZipStats(string archivePath)
+    private static ContentStats? ReadZipStats(string archivePath, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (!Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
             return null; // zip 한정(A155 사양 승계) — 나머지는 열림 축이 통계를 넘겨줄 때만 채워진다
         try
@@ -134,16 +136,19 @@ public static class ArchiveQuickInfo
             using var zip = ZipArchive.Open(archivePath, new ReaderOptions());
             foreach (var entry in zip.Entries)
             {
+                cancellation.ThrowIfCancellationRequested();
                 if (entry.IsDirectory)
                 {
                     folders++;
                     continue;
                 }
                 files++;
-                original += entry.Size;
+                original = checked(original + entry.Size);
             }
+            cancellation.ThrowIfCancellationRequested();
             return new ContentStats(files, folders, original);
         }
+        catch (OperationCanceledException) { throw; }
         catch
         {
             return null;

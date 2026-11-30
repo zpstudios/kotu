@@ -259,7 +259,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        window. Double-click a file and the matching module takes over the centre of the window and
        the bottom bar. This page is the published version of
        <code>docs/guides/user-guide.en.md</code> in the repository.</p>
-    <span class="asof">AS OF v0.440.0</span>
+    <span class="asof">AS OF v0.441.0</span>
   </div>
 </section>
 
@@ -1050,6 +1050,17 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
       <!-- ================= 5. FILE BROWSER ================= -->
       <section id="browser">
         <h2><span class="num">5</span>The built-in file browser</h2>
+        <p>In the centre <strong>List</strong> view, choose <strong>Columns → Details</strong> to show extra
+           file information. It is off by default; <strong>Restore default layout</strong> turns it off
+           again. Row height, selection, checks and scroll position stay the same. In a narrow list the
+           value joins the existing summary line, with an ellipsis when needed. Details cannot be used for sorting.</p>
+        <p>Saved <code>.txt .md .markdown .log .ini .html .htm</code> files up to <strong>4 MiB</strong>
+           show logical lines, including an empty line after a final line ending. These are file lines,
+           not wrapped or rendered lines or unsaved edits. ZIP shows a rounded percentage: archive size
+           divided by uncompressed size, so values above 100% are possible. For 7z and RAR, the value
+           becomes available after you successfully open the archive in the same window and can remain
+           after closing it, until the file changes or you refresh. Unsupported, unavailable and online-only
+           values stay blank; browsing does not open 7z/RAR archives or ask for their passwords.</p>
         <p>Open a module without a file and the window becomes a file browser: folder tree and file list on the
            left, thumbnails in the centre, and file information on the right — both panels are open to start
            with. Image files show a real miniature;

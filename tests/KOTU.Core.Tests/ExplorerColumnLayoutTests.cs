@@ -21,17 +21,17 @@ public class ExplorerColumnLayoutTests
     public void Default_matches_existing_metadata_widths_and_name_takes_remainder()
     {
         var widths = ExplorerColumnLayout.Default.Measure(900);
-        Assert.Equal(new double[] { 380, 88, 88, 138, 138 }, widths);
+        Assert.Equal(new double[] { 380, 88, 88, 138, 138, 0 }, widths);
         Assert.Equal(900, widths.Sum() + 68);
     }
 
     [Fact]
     public void Every_visibility_combination_removes_hidden_slots_and_gaps_and_fits()
     {
-        for (var mask = 0; mask < 16; ++mask)
+        for (var mask = 0; mask < 32; ++mask)
         {
             var columns = ExplorerColumnLayout.Default;
-            for (var index = 1; index < 5; ++index)
+            for (var index = 1; index < 6; ++index)
                 columns = columns.WithVisibility((Column)index, (mask & (1 << (index - 1))) != 0);
             foreach (var width in new double[] { 100, 300, 507, 508, 700, 900, 1600 })
             {
@@ -47,6 +47,37 @@ public class ExplorerColumnLayoutTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void Details_upgrade_is_off_and_opt_in_preserves_other_window_fields()
+    {
+        Assert.Equal(4, (int)Column.Modified);
+        Assert.Equal(5, (int)Column.Details);
+        var settings = new CountingSettings();
+        settings.Set(ExplorerColumnLayout.Key(Column.Size, "visible"), false);
+        using var first = new ExplorerSession { Settings = settings };
+        using var second = new ExplorerSession { Settings = settings };
+        Visit(first, A);
+        Visit(second, B);
+        Assert.False(first.Columns.DetailsVisible);
+        Assert.Equal(0, first.Columns.Measure(900)[5]);
+        second.ResizeColumns(B, second.Columns, 1000, Column.Name, 16);
+        var weights = second.Columns;
+        settings.ClearWrites();
+        Assert.True(first.SetColumnVisible(A, Column.Details, true));
+        Assert.Equal([ExplorerColumnLayout.Key(Column.Details, "visible")], settings.Written);
+        Assert.False(first.Columns.SizeVisible);
+        Assert.Equal(weights.NameWeight, first.Columns.NameWeight);
+        Assert.Equal(weights.TypeWeight, first.Columns.TypeWeight);
+        Assert.True(second.ReadColumns().DetailsVisible);
+        var widths = ExplorerColumnLayout.Default.WithVisibility(Column.Details, true).Measure(1100);
+        Assert.Equal(138, widths[5]);
+        var resized = ExplorerColumnLayout.Default.WithVisibility(Column.Details, true).Resize(1100, Column.Modified, 16).Measure(1100);
+        Assert.Equal(widths[4] + 16, resized[4], 5);
+        Assert.Equal(widths[5] - 16, resized[5], 5);
+        Assert.True(first.ResetColumns(A));
+        Assert.False(second.ReadColumns().DetailsVisible);
     }
 
     [Theory]
@@ -198,6 +229,7 @@ public class ExplorerColumnLayoutTests
         session.SetItemChecked(A, session.Display[0].Path, true);
         var display = session.Display;
         session.SetColumnVisible(A, Column.Created, false);
+        session.SetColumnVisible(A, Column.Details, true);
         session.ResizeColumns(A, session.Columns, 900, Column.Name, 16);
         settings.ClearWrites();
         Assert.True(session.ResetColumns(A));
@@ -269,6 +301,7 @@ public class ExplorerColumnLayoutTests
             {
                 Visit(first, A);
                 first.SetColumnVisible(A, Column.Created, false);
+                first.SetColumnVisible(A, Column.Details, true);
                 first.ResizeColumns(A, first.Columns, 900, Column.Name, 16);
                 expected = first.Columns;
             }
