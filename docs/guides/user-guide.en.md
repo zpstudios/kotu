@@ -1,11 +1,16 @@
 # KOTU — User Guide
 
-> **As of v0.441.0.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.0.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
 Double-click a file and the matching module takes over the centre of the window and the bottom bar.
 Everything below is written as "what you can do and how", not "why it works that way".
+
+The interface, editor and app-generated plain-text previews use the Windows default font for the
+app language. The editor has no font-family selector. Editor text and Markdown code no longer use
+a fixed-width font, so character alignment and wrapping can differ. Icons and formatting supplied
+by a document, such as a PDF or HWP file, keep their own appearance.
 
 ---
 
@@ -307,9 +312,10 @@ Eight modules. Switch between them from the menu at the bottom left.
   options.
 - **Print** with `Ctrl+P` or the print button in the bottom bar — the same Windows print dialog as
   for pictures and PDFs, with its own preview and the same page-range option. The text prints in
-  the editor's fixed-width font at its normal size — the on-screen zoom never changes the
+  the editor's Windows default font at its normal size — the on-screen zoom never changes the
   printout — with no headers, footers or page numbers, filling the printable area of the chosen
-  paper. Long lines wrap as in the editor, tabs print as spaces, and a long file simply continues
+  paper. Long lines wrap with conservative width limits, which can produce shorter lines and more
+  pages than expected from the screen. Tabs print as spaces, and a long file simply continues
   onto the next page. What prints is the text as it stands in the editor, saved or not: a new
   unsaved document prints too, under the name `Untitled`. Very large files (over about 1 MB of
   text) print a single notice page instead of the document.

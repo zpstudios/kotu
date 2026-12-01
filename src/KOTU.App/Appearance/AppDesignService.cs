@@ -47,7 +47,7 @@ internal static class AppDesignService
             // Choose control lettering once before creating views. Native WinUI resources own
             // theme, hover, press, selection, disabled and high-contrast states without overlays.
             var native = DesignRuntime.Current;
-            s_resources["KotuControlFontFamily"] = new FontFamily(native.FontFamily);
+            s_resources["KotuControlFontFamily"] = FontFamily.XamlAutoFontFamily;
             s_resources["KotuIconFontFamily"] = new FontFamily(native.ThinControls
                 ? "ms-appx:///Assets/KotuIconsThin.ttf#KOTU Icons Thin, Segoe Fluent Icons, Segoe MDL2 Assets"
                 : "ms-appx:///Assets/KotuIcons.ttf#KOTU Icons, Segoe Fluent Icons, Segoe MDL2 Assets");

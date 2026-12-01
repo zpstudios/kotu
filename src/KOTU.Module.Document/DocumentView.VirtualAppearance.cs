@@ -28,6 +28,7 @@ public sealed partial class DocumentView
         var selection = highContrast ? _virtualColors.UIElementColor(UIElementType.Highlight) : (EditorBox.SelectionHighlightColor?.Color ?? _virtualColors.UIElementColor(UIElementType.Highlight));
         return new
         {
+            fontFamily = FontFamily.XamlAutoFontFamily.Source,
             zoomPercent = _zoomPercent, gutterDigits = _gutterDigits,
             // 큰 파일의 네이티브 장식 억제는 유지한다. 실험용 명시적 재정의만 예외다.
             decorEnabled = (_gutterDigits > 0 || _performance?.Options.Decor == 1) && _performance?.Options.Decor != 0,

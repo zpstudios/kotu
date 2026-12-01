@@ -32,7 +32,6 @@ internal static class MarkdownRenderer
     // ---- 체감 조정 지점(치수 전부 여기 한 곳 — EditorDecor 상수 배치 관용구) ----
     private const double BodyFontSize = 14;   // 에디터 기본(DocumentView.BaseEditorFontSize)과 동일
     private const double CodeFontSize = 13;
-    private const string CodeFontName = "Consolas"; // 에디터(A142 ②)와 같은 Windows 동봉 고정폭
     private const double ListIndentStep = 20; // 리스트 한 단계당 왼쪽 들여쓰기(px)
 
     /// <summary>헤딩 크기 3단(사양) — 인덱스 = Level - 1.</summary>
@@ -160,7 +159,7 @@ internal static class MarkdownRenderer
     {
         var tb = MakeTextBlock(CodeFontSize, semiBold: false);
         tb.Text = block.Literal;
-        tb.FontFamily = new FontFamily(CodeFontName);
+        tb.FontFamily = FontFamily.XamlAutoFontFamily;
         return new Border
         {
             Background = SubtleBrush(0x22),
@@ -249,7 +248,7 @@ internal static class MarkdownRenderer
                 tb.Inlines.Add(ApplyEmphasis(new Run
                 {
                     Text = span.Text,
-                    FontFamily = new FontFamily(CodeFontName),
+                    FontFamily = FontFamily.XamlAutoFontFamily,
                     FontSize = CodeFontSize,
                 }, span));
                 (codeRanges ??= []).Add((index, span.Text.Length));

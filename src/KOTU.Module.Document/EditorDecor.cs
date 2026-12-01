@@ -79,9 +79,9 @@ namespace KOTU.Module.Document;
 /// 빈 줄의 네 요소가 캐럿(32)보다 8px 아래(40)에 그려졌다(2026-08-31 실기기 진단 전사 — eofSrc=head
 /// · endLine=height · step=n/a). ResolveLineStep에 <b>폰트 메트릭 프로브 단계</b>를 추가한다:
 /// 트리 밖 프로브 TextBlock(에디터와 같은 FontFamily·FontSize — 줌이 이미 실린 값) 2줄·1줄
-/// DesiredSize 높이 차 = 주 글꼴의 줄 전진(FontLineStep). TextBox는 한글 폴백 글꼴이 섞인 줄에서도
-/// 주 글꼴 간격을 균일 적용한다는 것이 실측 근거다(v0.282.0 진단: 한글 줄인데 step=16.0 =
-/// Consolas 14px 자연 줄 간격). 우선순위 = 이번 패스 실측 &gt; 캐시 &gt; 폰트 프로브 &gt; 캐럿 상자
+/// DesiredSize 높이 차 = 주 글꼴의 줄 전진(FontLineStep). 도입 당시 실측은 Consolas를 쓴
+/// v0.282.0의 한글 줄 step=16.0이었다. A446의 Windows 기본 글꼴에서도 현재 본문 글꼴을
+/// 프로브하되 과거 수치를 재사용하지 않는다. 우선순위 = 이번 패스 실측 &gt; 캐시 &gt; 폰트 프로브 &gt; 캐럿 상자
 /// 높이 — 실측·캐시가 있는 패스는 산술이 한 자리도 변하지 않는다. 프로브 값은 좌표가 아니라
 /// 순수 간격이라 pad 보정과 무관하다(종전 캐럿 상자 높이 폴백과 같은 좌표계에 같은 방식으로
 /// 더해진다). 어느 단계가 쓰였는지는 신설 진단 stepSrc=가 "출처:값"으로 찍는다.
@@ -976,10 +976,10 @@ internal sealed class EditorDecor
     /// TextBlock의 2줄·1줄 DesiredSize 높이 차(DocumentView.MeasurePrintMetrics·NewPrintProbe와
     /// 같은 관용구). 캐럿 상자 높이(실측 24)는 실제 줄 간격(16)보다 커서 폴백 산술을 8px씩
     /// 밀었다(A289~A291) — 이 값이 그 자리를 대신한다.
-    /// <para>프로브 텍스트는 ASCII만 쓴다: TextBox는 한글 폴백 글꼴이 섞인 줄에서도 주 글꼴
-    /// (Consolas)의 간격을 균일 적용한다는 것이 실측 근거인데(v0.282.0 진단: 한글 줄인데
-    /// step=16.0 = Consolas 14px 자연 줄 간격), TextBlock에 한글을 섞으면 그 줄 높이가 폴백
-    /// 글꼴 쪽으로 커져(인쇄 프로브 "0한"의 실측이 그 예다) TextBox의 균일 간격과 어긋난다.</para>
+    /// <para>프로브 텍스트는 ASCII만 쓴다. 이는 Consolas를 썼던 v0.282.0의 관측에 따라 도입한
+    /// 폴백이며, A446에서는 현재 Windows 기본 글꼴의 간격을 측정한다. 언어별 폴백 글꼴의 모든
+    /// 줄 간격을 대표하지 않으므로 실제 본문 좌표의 실측·캐시를 계속 우선한다. 한글·영문 혼합과
+    /// 빈 마지막 줄, 줌별 장식 정렬은 실제 TextBox에서 별도로 확인한다.</para>
     /// <para>키 = 에디터 FontSize(ApplyZoom이 줌을 이미 곱해 둔 값이라 배율이 자동으로 실린다 —
     /// SetScale 무효화 불요·호출 순서 무관). 성공·실패를 함께 캐시한다 — 실패(NaN)도 같은
     /// FontSize 동안 재시도하지 않는다(실측·캐시가 있는 정상 패스는 ResolveLineStep이 여기 오기
@@ -1020,7 +1020,7 @@ internal sealed class EditorDecor
         var probe = new TextBlock
         {
             Text = text,
-            FontFamily = _editor.FontFamily, // XAML EditorBox의 Consolas(A142 ②) — 값 복제 대신 참조
+            FontFamily = _editor.FontFamily, // A446: 본문의 현재 기본 글꼴을 그대로 측정한다.
             FontSize = fontSize,
             TextWrapping = TextWrapping.NoWrap,
         };
@@ -1272,7 +1272,7 @@ internal sealed class EditorDecor
         {
             _diagText = new TextBlock
             {
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = FontFamily.XamlAutoFontFamily,
                 FontSize = 11,
                 Foreground = new SolidColorBrush(Colors.White),
                 TextWrapping = TextWrapping.NoWrap,

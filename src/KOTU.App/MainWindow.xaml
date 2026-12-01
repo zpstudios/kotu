@@ -379,7 +379,7 @@
                 Opacity="0.85"
                 Padding="6">
             <TextBlock x:Name="DiagText"
-                       FontFamily="Consolas"
+                       FontFamily="{StaticResource KotuControlFontFamily}"
                        FontSize="11"
                        TextWrapping="NoWrap" />
         </Border>
@@ -403,11 +403,11 @@
                 Padding="6">
             <StackPanel Spacing="2">
                 <TextBlock x:Name="NavDiagText"
-                           FontFamily="Consolas"
+                           FontFamily="{StaticResource KotuControlFontFamily}"
                            FontSize="11"
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="NavDiagStallText"
-                           FontFamily="Consolas"
+                           FontFamily="{StaticResource KotuControlFontFamily}"
                            FontSize="14"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap" />

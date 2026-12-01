@@ -1652,8 +1652,8 @@ public sealed partial class ThumbnailExplorer : UserControl
 
     /// <summary>
     /// 내용 프리뷰 요소 (A233): 확장자 타일(MakeExtensionTile)과 같은 테두리 구성 — 테마 대응
-    /// 중립 레이어 배경(LayerFillColorDefaultBrush) 위 소형 고정폭 텍스트(Consolas — A142 ②
-    /// 에디터와 같은 Windows 동봉 고정폭, 한글은 시스템 폴백으로 그려진다). 긴 줄은 줄마다
+    /// 중립 레이어 배경(LayerFillColorDefaultBrush) 위 소형 Windows 기본 글꼴 텍스트다.
+    /// A446: 앱이 지정하는 평문 본문과 같은 언어별 기본 글꼴을 쓴다. 긴 줄은 줄마다
     /// 말줄임(캡션과 같은 CharacterEllipsis), 세로 넘침은 위부터 그려진다(줄 수 상한 12가
     /// 이미 있어 실용상 충분 — 확장자 라벨은 유지하지 않는다: 겹침 없는 단순한 쪽 사양).
     /// </summary>
@@ -1668,7 +1668,7 @@ public sealed partial class ThumbnailExplorer : UserControl
         {
             Text = text,
             FontSize = 9,
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = FontFamily.XamlAutoFontFamily,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Left,

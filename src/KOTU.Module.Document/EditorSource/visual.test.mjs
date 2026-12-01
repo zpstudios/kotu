@@ -90,7 +90,7 @@ const editor = {
   getTopForPosition: () => 1200, updateOptions(value) { Object.assign(options, value); }, layout() {},
   getTopForLineNumber: line => 1200 + (line - 5) * options.lineHeight,
   getBottomForLineNumber: line => 1200 + (line - 4) * options.lineHeight,
-  applyFontInfo(node) { Object.assign(node.style, { fontFamily: 'Consolas, monospace',
+  applyFontInfo(node) { Object.assign(node.style, { fontFamily: '"Malgun Gothic", system-ui',
     fontSize: `${options.fontSize}px`, fontWeight: 'normal', lineHeight: `${options.lineHeight}px`, letterSpacing: '0px' }); },
   onDidScrollChange: subscribe('scroll'), onDidLayoutChange: subscribe('layout'),
   onDidContentSizeChange: subscribe('size'), onDidChangeCursorSelection: subscribe('cursor')
@@ -131,7 +131,7 @@ for (const zoom of [20, 40, 100, 200, 500]) {
   for (const callback of frames.values()) callback(); frames.clear();
   const q = visualMetrics({ zoomPercent: zoom }).renderScale;
   for (const id of ['decor-numbers', 'decor-marks']) {
-    assert.equal(nodes[id].style.fontFamily, 'Consolas, monospace');
+    assert.equal(nodes[id].style.fontFamily, '"Malgun Gothic", system-ui');
     assert.equal(nodes[id].style.fontSize, `${options.fontSize}px`);
     assert.equal(nodes[id].style.lineHeight, `${options.lineHeight}px`);
     assert.equal(nodes[id].style.transform, nodes.editor.style.transform, 'same font rasterization scale as body');

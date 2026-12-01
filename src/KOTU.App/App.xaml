@@ -8,8 +8,8 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
             <!-- A439: one native style; dormant skin resources stay in MultiDesignResources.xaml.
-                 Control lettering is chosen before views; content keeps its own font. -->
-            <FontFamily x:Key="KotuControlFontFamily">ms-appx:///Assets/KotuFit.ttf#KOTU Fit, Segoe UI</FontFamily>
+                 A446: app text uses the Windows language default; authored document fonts stay intact. -->
+            <FontFamily x:Key="KotuControlFontFamily">XamlAutoFontFamily</FontFamily>
             <FontFamily x:Key="KotuIconFontFamily">ms-appx:///Assets/KotuIcons.ttf#KOTU Icons, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
             <x:Double x:Key="KotuIconStrokeWidth">1.4</x:Double>
             <Style TargetType="Button">

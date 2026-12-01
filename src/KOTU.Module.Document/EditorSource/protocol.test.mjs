@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 
 const source = readFileSync(new URL('editor.js', import.meta.url), 'utf8')
   .replace(/^import .*?;\r?\n/gm, '').replaceAll('import.meta.url', "'https://kotu-editor.invalid/editor.js'");
-function harness(text = 'a', readOnly = false) {
+function harness(text = 'a', readOnly = false, visual) {
   let receive, change, cursor, scroll, compositionStart, compositionEnd, raw = [], current = text, version = 1;
   // Monaco on Windows defaults to CRLF when the initial text contains no line break.
   let eol = text.includes('\n') ? '\n' : '\r\n';
@@ -83,7 +83,7 @@ function harness(text = 'a', readOnly = false) {
       data.payload.selectionGeneration = raw.map(JSON.parse).findLast(m => m.kind === 'state')?.selectionGeneration ?? 0;
     receive({ data: { epoch: 'test', ...data } });
   };
-  send({ kind: 'load', text, readOnly });
+  send({ kind: 'load', text, readOnly, visual });
   return { send, options, raw, context, triggers,
     focus(documentValue, textValue) { documentFocused = documentValue; textFocused = textValue; },
     key(key, modifiers = {}) { let prevented = 0; windowEvents.keydown({ key, preventDefault() { prevented++; }, stopImmediatePropagation() {}, ...modifiers }); return prevented; },
@@ -107,6 +107,16 @@ function harness(text = 'a', readOnly = false) {
 }
 
 const h = harness();
+assert.equal(h.options.fontFamily, 'system-ui', 'missing host family uses a system font');
+for (const family of ['Malgun Gothic', 'Segoe UI', 'Yu Gothic UI', '맑은 고딕']) {
+  const session = harness('Wi 한글', false, { fontFamily: family });
+  assert.equal(session.options.fontFamily, `"${family}", system-ui`, 'host language default reaches Monaco');
+  assert.equal(session.text, 'Wi 한글', 'font selection does not rewrite document content');
+}
+assert.equal(harness('a', false, { fontFamily: 'Font "quoted"' }).options.fontFamily,
+  '"Font \\"quoted\\"", system-ui', 'family names remain a single quoted CSS value');
+for (const fontFamily of ['', '  ', null, 42, 'bad\nfont', 'x'.repeat(257)])
+  assert.equal(harness('a', false, { fontFamily }).options.fontFamily, 'system-ui', 'invalid family uses a system font');
 assert.equal(h.messages().find(m => m.kind === 'loaded').version, 1, 'normalized Windows initial content starts at host revision1');
 for (const initial of ['', 'single line', 'two\nlines']) {
   const session = harness(initial);

@@ -45,13 +45,10 @@
              여백이 사라져 거터가 본문 패딩 안쪽으로 들어왔다). FontSize 14도 기본값이다 —
              코드가 줌 배율을 곱해 덮어쓴다(기본 100% = 14, DocumentView.BaseEditorFontSize와
              반드시 같은 값). -->
-        <!-- A142 ②: FontFamily = Consolas(고정폭, Windows 동봉 폰트라 폴백 걱정 없음).
-             TextBox에는 LineHeight·LineStackingStrategy가 없어(TextBlock 전용) 줄 간격을
-             속성으로 강제할 수 없다는 A115 조사 판정을 재확인한다 — 고정폭 폰트로 글리프 셀을
-             균일화하는 것이 현재 가능한 대응이다. 한글처럼 Consolas에 없는 글자는 시스템 폴백
-             글꼴로 그려져 그 줄만 높이가 달라질 수 있으나, 장식(A115)은 줄마다 실측(rect)이라
-             정합은 깨지지 않는다. 컨트롤 교체(RichEditBox)는 하지 않는다 — 캐럿 색 한계가
-             동일해(A115 ④ 판정) 회귀 위험만 크다.
+        <!-- A446: 본문도 Windows 언어별 기본 글꼴을 쓴다. 생성자에서 XamlAutoFontFamily를
+             지정하고 같은 family를 가상 편집기에도 전달한다. TextBox에는 LineHeight와
+             LineStackingStrategy가 없으므로 장식은 실제 줄 좌표와 본문 글꼴 프로브를 따른다.
+             기존 A142의 Consolas 지정은 철회하며 TextBox 자체는 유지한다.
              A277(v0.265.0): 그 판정("캐럿을 숨기거나 칠하는 공개 API가 없다")이 잠금 뷰의
              캐럿 처리도 규정한다 — 유일한 수단은 포커스다. 잠금 뷰 진입 시 뷰 루트로 포커스를
              옮겨(EnterViewMode) 자동 에디터 포커스를 피한다. A409: 네이티브 선택·복사를 위해
@@ -61,7 +58,6 @@
             Padding="24,16,24,68"
             VerticalAlignment="Stretch"
             FontSize="14"
-            FontFamily="Consolas"
             AcceptsReturn="True"
             TextWrapping="Wrap"
             IsSpellCheckEnabled="False"

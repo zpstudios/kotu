@@ -160,7 +160,7 @@
                 Margin="0,8,8,0">
                 <TextBlock
                     x:Name="DiagText"
-                    FontFamily="Consolas"
+                    FontFamily="{StaticResource KotuControlFontFamily}"
                     FontSize="11"
                     Foreground="White"
                     TextWrapping="NoWrap" />

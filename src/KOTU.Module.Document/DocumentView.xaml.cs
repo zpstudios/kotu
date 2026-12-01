@@ -42,7 +42,7 @@ namespace KOTU.Module.Document;
 /// PDF의 전 페이지를 지연 렌더로 셸 PrintHost에 공급한다(Ctrl+P·하단 바 버튼. 갈래 분기 설계는
 /// 아래 "인쇄" 절 주석이 정본).
 /// A211 배치 4(v0.223.0): 텍스트 갈래 — 편집 대상 텍스트(파일·무제, md 원문 포함)를 측정 1회
-/// 기반 산술 페이지네이터로 공급한다(줌 무관 14pt Consolas, 대용량(A177 임계)은 안내 1장).
+/// 기반 산술 페이지네이터로 공급한다(A446: 줌 무관 14pt Windows 기본, 대용량(A177 임계)은 안내 1장).
 /// A211 배치 5(v0.224.0): 마크다운 렌더 갈래 — md를 렌더 모드로 보고 있으면 인쇄물도 렌더
 /// 모습이다(파싱 모델 재사용 + 블록 단위 페이지 팩킹). 편집 모드·렌더 불가는 원문 텍스트 폴백.
 /// A329: 정보 공급자(<see cref="IContentInfoProvider"/>) — 우측 정보 패널의 열림 축.
@@ -272,6 +272,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     public DocumentView(OpenContext context, ISettingsService settings)
     {
         InitializeComponent();
+        EditorBox.FontFamily = FontFamily.XamlAutoFontFamily;
         KOTU.Core.Appearance.DesignScope.ProtectContent(EditorBox);
         KOTU.Core.Appearance.DesignScope.ProtectContent(DecorLayer);
         KOTU.Core.Appearance.DesignScope.ProtectContent(RenderPane);
@@ -1891,7 +1892,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = BaseEditorFontSize,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = FontFamily.XamlAutoFontFamily,
             });
         }
         catch (Exception)
@@ -3541,15 +3542,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
     // ---------- 인쇄: 텍스트 갈래 (A211 배치 4, v0.223.0) ----------
     // 방식(과제 확정 — 조사 §2 문서 절의 "문자 수 근사" 축): 요소를 페이지마다 실측하는 팩킹이
-    // 아니라 **측정 1회 + 산술 페이지네이션**이다. Paginate가 UI 스레드라(계약) 수백 KB 전문을
-    // TextBlock에 넣고 Measure하는 방식은 프레임을 수백 ms 점유한다 — 대신 Consolas 고정폭
-    // 성질을 써서 줄 높이·문자 폭을 1회 측정하고 줄바꿈(랩)·페이지 수를 산술로 낸다.
-    // 랩은 에디터 TextWrapping(Wrap = 단어 경계 우선 + 못 끊으면 강제 절단)과 같은 규칙을
-    // 산술로 재현하되 문자 그리드 근사라 경계가 자간 단위로 어긋날 수 있고, 그 오차는 전부
-    // **여유 방향**(행 예산 과대 = 페이지 수 과다·마지막 페이지 여백)으로 설계한다 — 잘림 0이
-    // 합격선이다(전각·탭 처리 주석 참고). 인쇄 페이지는 우리가 행을 확정한 문자열('\n' 연결)을
-    // 받으므로 TextBlock의 자체 랩에 페이지 산술을 의존하지 않는다(Wrap은 최후 안전벨트로만 —
-    // BuildTextPrintPage 주석).
+    // 아니라 **제한된 프로브 측정 1회 + 산술 페이지네이션**이다. Paginate가 UI 스레드라(계약)
+    // 수백 KB 전문을 TextBlock에 넣고 Measure하지 않는다. A446: Windows 기본 글꼴은 비례폭일
+    // 수 있으므로 ASCII 95개와 대표 비ASCII의 최대 폭·높이를 측정해 보수적인 셀 예산을 잡는다.
+    // 단어 경계를 우선하는 문자 그리드 근사여서 실제 화면보다 일찍 감기거나 페이지가 늘 수 있다.
+    // 모든 Unicode·폰트 폴백·문맥별 shaping의 상한을 증명하는 측정은 아니다. 인쇄 페이지는
+    // 우리가 나눈 행을 받되, 예산을 넘는 실제 폭은 TextBlock의 Wrap으로 한 번 더 감길 수 있어
+    // 하단 잘림은 별도 인쇄 검수 대상이다(BuildTextPrintPage 주석).
 
     /// <summary>
     /// 텍스트 갈래 인쇄 대상 판정 — 편집 대상 존재(파일 _path 또는 무제 _untitled). 마크다운
@@ -3585,7 +3584,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// 탭 정지 간격(셀) — 인쇄는 탭을 공백으로 전개한다(4칸 그리드). TextBlock에 탭을 그대로
     /// 두면 내장 탭 스톱 폭을 통제할 문서화된 수단이 없어 폭 산술이 깨진다 — 전개하면 행 폭이
     /// 공백 수로 확정된다. 에디터(TextBox 내장 탭 스톱)와 시각 간격이 다를 수 있다(실기기 확인
-    /// 포인트 — 정렬이 어긋나도 잘림은 없다).
+    /// 포인트). 비례폭 글꼴에서는 공백 전개가 다른 문자의 열 정렬을 보장하지 않는다.
     /// </summary>
     private const int PrintTabCells = 4;
 
@@ -3674,11 +3673,9 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         if (areaWidth <= 0 || areaHeight <= 0) return null;
 
         var (cellWidth, wideWidth, lineHeight) = MeasurePrintMetrics();
-        // 전각(비ASCII) 셀 수 = 측정 전각폭을 반각 셀로 올림(최소 2). 한글은 Consolas에 글리프가
-        // 없어 시스템 폴백으로 그려지는데(XAML A142 ② 주석) 폴백 전각 전진폭(약 1em)은 반각
-        // (약 0.55em)의 2배 이하라 이 예산이 항상 실폭 이상이다 — 초과분은 행이 일찍 감겨
-        // 페이지 수 과다(여유) 방향으로만 어긋난다. 서러게이트 쌍(이모지)은 UTF-16 유닛당
-        // 예산이라 쌍 하나에 2×WideCells가 잡히고, 결합 문자는 과대 계상된다 — 전부 보수 방향.
+        // 비ASCII 셀 수 = 대표 문자 최대폭 / ASCII 최대폭을 올림(최소 2). UTF-16 유닛마다
+        // 예산을 주므로 서러게이트 쌍·결합 문자는 대개 넉넉하게 잡힌다. 표본에 없는 폴백 문자와
+        // 문맥별 shaping까지 실폭 상한으로 보장하지는 않는다(MeasurePrintMetrics 참고).
         var wideCells = Math.Max(2, (int)Math.Ceiling(wideWidth / cellWidth));
         var columns = Math.Max(1, (int)(areaWidth / cellWidth));
         var rowsPerPage = Math.Max(1, (int)(areaHeight / lineHeight));
@@ -3691,34 +3688,46 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     }
 
     /// <summary>
-    /// 격자 치수 측정(세션·규격당 1회) — 인쇄 글꼴(Consolas, 기본 14pt = 100%)의 반각 셀 폭·
-    /// 전각(한글 폴백) 폭·줄 높이. 트리에 안 붙은 프로브 TextBlock의 Measure/DesiredSize를
-    /// 쓴다(저장소 선례 0 API — CI에서 깨지면 이 메서드 본문을 아래 catch의 예비 상수 반환
-    /// 한 줄로 줄이면 페이지네이션 전체가 그대로 동작한다. 예비 상수는 실측(반각 약 0.55em·
-    /// 줄 약 1.35em)보다 넉넉해 여유 방향이다). 줄 높이는 반각·전각 혼합 프로브의 높이 =
-    /// 두 글꼴 중 큰 쪽 — 인쇄 페이지가 이 값을 고정 줄 높이(BlockLineHeight)로 쓰므로 폴백
-    /// 글꼴이 끼어도 행 높이 산술이 흔들리지 않는다.
+    /// 격자 치수 측정(세션·규격당 1회) — Windows 언어별 기본 글꼴, 기본 14pt = 100%.
+    /// ASCII 95개와 대표 한글·한자·일본어·전각·이모지만 측정하므로 문서 길이에 무관한 상한이
+    /// 있다. 숫자 '0'의 폭을 전체 ASCII에 적용하면 W 같은 넓은 글자를 과소 계상하므로 각각의
+    /// 최대폭을 쓴다. 5%·올림 여유는 반올림 오차를 줄이며, 최대 높이는 고정 줄 간격에 쓴다.
+    /// 실패 시에도 과거의 고정폭 0.6em 가정으로 돌아가지 않고 넉넉한 예비 예산을 쓴다.
+    /// 이 표본과 예비 상수는 임의의 Unicode·폰트 폴백을 포괄하는 무잘림 보증은 아니다.
     /// </summary>
     private static (double CellWidth, double WideWidth, double LineHeight) MeasurePrintMetrics()
     {
         try
         {
-            var cellWidth = NewPrintProbe(new string('0', 64)).DesiredSize.Width / 64;
-            var wideWidth = NewPrintProbe(new string('한', 16)).DesiredSize.Width / 16;
-            var lineHeight = NewPrintProbe("0한").DesiredSize.Height;
+            var cellWidth = 0.0;
+            var wideWidth = 0.0;
+            var lineHeight = 0.0;
+            for (var c = ' '; c <= '~'; c++)
+            {
+                var size = NewPrintProbe(c.ToString()).DesiredSize;
+                cellWidth = Math.Max(cellWidth, size.Width);
+                lineHeight = Math.Max(lineHeight, size.Height);
+            }
+            foreach (var text in new[] { "한", "漢", "あ", "Ｗ", "🙂" })
+            {
+                var size = NewPrintProbe(text).DesiredSize;
+                wideWidth = Math.Max(wideWidth, size.Width);
+                lineHeight = Math.Max(lineHeight, size.Height);
+            }
             if (cellWidth > 0 && wideWidth > 0 && lineHeight > 0
                 && !double.IsNaN(cellWidth) && !double.IsInfinity(cellWidth)
                 && !double.IsNaN(wideWidth) && !double.IsInfinity(wideWidth)
                 && !double.IsNaN(lineHeight) && !double.IsInfinity(lineHeight))
             {
-                return (cellWidth, wideWidth, lineHeight);
+                return (Math.Ceiling(cellWidth * 1.05), Math.Ceiling(wideWidth * 1.05),
+                    Math.Ceiling(lineHeight * 1.05));
             }
         }
         catch
         {
             // 측정 실패 — 아래 예비 상수로(인쇄가 이름 때문에 죽지 않는 SafeJobName과 같은 태도)
         }
-        return (BaseEditorFontSize * 0.6, BaseEditorFontSize * 1.2, BaseEditorFontSize * 1.5);
+        return (BaseEditorFontSize * 2, BaseEditorFontSize * 4, BaseEditorFontSize * 2.5);
     }
 
     /// <summary>측정 프로브 — 프로퍼티 변경·재측정 무효화 문제를 피하려고 문자열당 새 요소를 쓴다.</summary>
@@ -3727,7 +3736,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var probe = new TextBlock
         {
             Text = text,
-            FontFamily = new FontFamily("Consolas"), // XAML EditorBox와 같은 글꼴(A142 ②)
+            FontFamily = FontFamily.XamlAutoFontFamily, // 본문과 같은 언어별 기본 글꼴
             FontSize = BaseEditorFontSize,
             TextWrapping = TextWrapping.NoWrap,
         };
@@ -3738,8 +3747,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// <summary>
     /// 한 문자의 셀 폭(행 로컬 위치 기준) — 행 분해(<see cref="BuildPrintRows"/>)와 탭 전개
     /// (<see cref="AppendPrintRow"/>)가 반드시 이 한 산식을 공유한다(어긋나면 전개 폭이 예산을
-    /// 벗어난다). 탭 = 다음 정지까지, ASCII = 1셀(고정폭이라 모든 반각이 같은 전진폭), 그 외 =
-    /// 전각 예산(EnsurePrintLayout의 보수 규칙).
+    /// 벗어난다). 탭 = 다음 정지까지, ASCII = 최대폭 기준 1셀, 그 외 = 비ASCII 예산
+    /// (EnsurePrintLayout의 보수 규칙). 실제 비례폭 문자의 전진폭은 서로 다르다.
     /// </summary>
     private static int PrintCellsFor(char c, int column, int wideCells) =>
         c == '\t' ? PrintTabCells - (column % PrintTabCells)
@@ -3754,7 +3763,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// 매달린다(에디터의 행 끝 공백 매달림 — 예산을 넘겨도 공백은 잉크가 없어 잘릴 것이 없다).
     /// 행 예산 안에 공백이 없으면 예산 위치에서 강제 절단한다(Wrap의 비상 절단 — 긴 무공백
     /// 문자열·연속 전각이 여기 온다. 논리 줄이 페이지보다 길면 행 단위로 페이지 경계를 넘는다 —
-    /// 부록 B 78 "대형 블록 분할 허용"). 페이지 경계는 항상 행 사이라 줄 중간이 잘리지 않는다.
+    /// 부록 B 78 "대형 블록 분할 허용"). 페이지 경계는 이 산술 행 사이이며 실제 추가 랩의
+    /// 가능성은 BuildTextPrintPage의 한계를 따른다.
     /// </summary>
     private static void BuildPrintRows(string text, int columns, int wideCells,
         out int[] rowStarts, out int[] rowLengths)
@@ -3852,14 +3862,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
     /// <summary>
     /// 페이지 요소 조립 — 용지 크기 Canvas(흰 배경, 배치 2/3 관용구) + 인쇄 가능 영역 좌상단에
-    /// 앉힌 TextBlock 하나. 글꼴은 에디터 글꼴 그대로(Consolas 14pt) — 부록 B 78의 "에디터 글꼴
+    /// 앉힌 TextBlock 하나. 글꼴은 에디터 글꼴 그대로(Windows 기본 14pt) — 부록 B 78의 "에디터 글꼴
     /// 그대로"는 글꼴 종류·기본 크기를 뜻하고, 화면 줌(A181 document.zoom)은 화면 전용이라
     /// 인쇄에 옮기지 않는다(이미지 인쇄가 화면 줌·Fit을 안 보는 배치 2 판정과 동일). 색 명시
-    /// (검정 글자·흰 종이 — 계약 규칙). 줄 높이는 측정값 고정(BlockLineHeight) — 폴백 글꼴
-    /// 줄이 끼어도 모든 행이 같은 높이라 행 수 × 줄 높이 산술이 정확히 성립한다.
-    /// TextWrapping은 Wrap이되 안전벨트다: 행은 이미 예산 안으로 감아 놓았고, 예산 밖 실폭
-    /// (희귀 폴백 글꼴)이 나오면 오른쪽 잘림 대신 한 행이 더 감겨 내려간다 — 마지막 행이
-    /// 하단 여백 쪽으로 밀릴 수는 있어도 글자가 사라지지는 않는다(Canvas는 클립하지 않는다).
+    /// (검정 글자·흰 종이 — 계약 규칙). 줄 높이는 표본 최대 높이로 고정(BlockLineHeight)한다.
+    /// TextWrapping은 Wrap이되 표본 밖의 넓은 글리프가 추가 행을 만들 수 있다. Canvas 자체의
+    /// 비클립과 별개로 종이·프린터의 인쇄 영역은 유한하므로 추가 랩·높은 폴백 글꼴로 인한
+    /// 마지막 행의 하단 잘림을 보장하지 않는다. 폭이 좁은 용지와 혼합 문자 인쇄를 검수한다.
     /// </summary>
     private static object BuildTextPrintPage(int pageNumber, PrintPageSpec spec, PrintTextLayout layout)
     {
@@ -3876,7 +3885,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var block = new TextBlock
         {
             Text = sb.ToString(),
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = FontFamily.XamlAutoFontFamily,
             FontSize = BaseEditorFontSize, // 줌 무관 100% — 근거는 메서드 주석
             Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
             TextWrapping = TextWrapping.Wrap,

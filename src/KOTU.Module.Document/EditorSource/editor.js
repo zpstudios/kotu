@@ -203,8 +203,13 @@ function handleHostMessage(event, queued = false) {
     model.setEOL(monaco.editor.EndOfLineSequence.LF);
     initialVersionOffset = model.getVersionId() - 1;
     model.updateOptions({ insertSpaces: false, tabSize: 4 });
+    // The host resolves the Windows language default. Quote one CSS family instead of
+    // interpreting a host string as a font list; malformed messages keep a system fallback.
+    const family = typeof data.visual?.fontFamily === 'string' ? data.visual.fontFamily.trim() : '';
+    const fontFamily = family && family.length <= 256 && !/[\u0000-\u001f\u007f]/.test(family)
+      ? `"${family.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}", system-ui` : 'system-ui';
     editor = monaco.editor.create(document.getElementById('editor'), {
-      model, readOnly: true, fontFamily: 'Consolas', fontSize: 14, lineHeight: 0,
+      model, readOnly: true, fontFamily, fontSize: 14, lineHeight: 0,
       mouseWheelZoom: false, renderWhitespace: 'none',
       copyWithSyntaxHighlighting: false, emptySelectionClipboard: false, multiCursorLimit: 1,
       pasteAs: { enabled: false }, dropIntoEditor: { enabled: false },
