@@ -5,13 +5,16 @@
 ```
 site/
 ├── index.html      # 랜딩 페이지 (HTML + CSS + JS 한 파일, 빌드 단계 없음)
-├── guide.html      # 사용 설명서 게시본 — 정본은 docs/guides/user-guide.en.md
+├── guide.html      # 영어 사용 설명서 게시본 — 정본은 docs/guides/user-guide.en.md
+├── guide.ko.html   # 한국어 사용 설명서 게시본 — 정본은 docs/guides/user-guide.ko.md
 ├── assets/         # 이미지 (전부 자체 제작 SVG)
 └── README.md
 ```
 
-두 페이지는 **디자인 토큰·상단 네비·푸터가 동일**하다(guide.html 머리 주석 참조) — 한쪽을 고치면
-다른 쪽도 같이 고친다. 내용의 정본은 index.html = `README.md`, guide.html = `docs/guides/user-guide.en.md`.
+세 페이지는 **공통 디자인 토큰·상단 네비·푸터를 공유**한다(guide.html 머리 주석 참조).
+공통 요소를 고치면 세 페이지를 함께 확인한다. 내용의 정본은 index.html = [`README.md`](../README.md),
+guide.html = [영어 가이드](../docs/guides/user-guide.en.md), guide.ko.html = [한국어 가이드](../docs/guides/user-guide.ko.md)다.
+가이드 사양은 영어 Markdown → 영어 HTML → 한국어 Markdown → 한국어 HTML 순서로 맞춘다.
 
 ## 미리보기
 
@@ -49,10 +52,11 @@ site/
 
 ## 갱신할 때 챙길 것
 
-- 버전 문자열이 **3곳**에 있다 — index.html의 히어로 `.verline`과 다운로드 섹션 `.sec-sub`,
-  guide.html 머리의 `.asof` 배지. `Directory.Build.props`의 `<Version>`과 맞출 것.
-- 기능 서술이 바뀌면 index.html(모듈 카드·엔진 목록·FAQ)과 guide.html을 각각의 정본
-  (`README.md` · `docs/guides/user-guide.en.md`)에 맞춰 함께 갱신한다.
+- 버전 문구는 index.html의 히어로 `.verline`·다운로드 섹션 `.sec-sub`와 두 가이드의 `.asof` 배지에서 확인한다.
+  각 가이드의 배지는 해당 Markdown 정본의 기준 버전과 맞추고, 최신 제품 설명을 반영할 때는
+  `Directory.Build.props`의 `<Version>`과 대조한다. 버전 표기만 올리고 본문을 그대로 두지 않는다.
+- 기능 서술이 바뀌면 index.html(모듈 카드·엔진 목록·FAQ)과 guide.html·guide.ko.html의 관련 부분을
+  각각의 정본과 대조해 갱신한다. 글꼴·인쇄 등 변경된 조건과 예외도 함께 반영한다.
 - 다운로드 버튼은 `releases/latest`를 가리킨다. 파일명이 바뀌면 다운로드 카드의 `<code>`도 함께 수정.
 - 폰트는 Google Fonts(Archivo · Barlow) CDN. 오프라인 환경에서는 Arial 계열로 폴백된다.
 
@@ -60,3 +64,7 @@ site/
 
 정적 파일뿐이라 어디든 올라간다. GitHub Pages를 쓸 경우 `site/`를 소스 디렉터리로 지정하면 된다
 (별도 워크플로는 아직 만들지 않았다).
+
+2026-12-01 [저장소 API](https://api.github.com/repos/zpstudios/kotu) 확인 시 GitHub Pages는 비활성이고
+홈페이지 URL도 등록되어 있지 않았다. 별도 호스팅의 배포 여부는 확인하지 않았다.
+`site/` 파일의 커밋·push와 공개 웹 반영을 구분한다.
