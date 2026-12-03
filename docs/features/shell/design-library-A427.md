@@ -60,7 +60,7 @@ v0.441.0의 단계 복사본에만 제한된 메뉴·전환 마커와 기존 우
 검수 앱을 정상 종료해 프로세스 0을 확인하고 Test 원본 28키를 바이트 복원했다. 당시 공식 설정 46키·기존 PID4084와 임시 시작 오류 로그 부재는 유지했다. 이후 정확한 제품 커밋의 전체 native CI·공개 파일 검증과 새 v0.441.0 백업을 마쳤다. 공식 창 접근 거부와 도구 연결 중단은 해결된 이력으로 보존한다. 2026-12-01 재개 전 이미 달라진 43키·앱 배율 200%를 별도 보존했고, 준비 정상 종료가 관측된 실제 최대화에 맞춰 저장한 한 키의 변화만 구분했다. 원래 46키 백업은 수정하지 않았고 현재 설정을 과거 값으로 되돌리지 않았다. 공식 Updates로 v0.441.1을 설치한 뒤 별도 정상 종료·재시작까지 Full 1,188파일·현재 43키·실제/저장 기하·로그를 대조했다. 확인 시각 외 설정은 유지됐고 Test 원본과 시작 오류 로그 부재도 유지했다. 재개 전 변화의 원인이나 전체 지연 해결을 뜻하지 않는다. 화면·기하·중단·설정 보존·배포/설치 근거는 [근거 색인](../../history/evidence-index.md), 현재 상태는 [HANDOVER](../../HANDOVER.md)를 따른다.
 
 <a id="a439-current-latency"></a>
-### 2026-12-03 v0.442.0 현재 조작 지연 재측정
+### 2026-12-03 이후 v0.442.0 현재 조작 지연 재측정
 
 사용자가 A441은 다음 배포에서 재확인하고 A439 메뉴·버튼·화면 전환 조사를 계속하도록 선택했다. Windows 기본 글꼴 복원 후의 제품 소스를 별도 Test 단계에 복사해 조사했으며 제품 동작·버전은 변경하지 않았다. r1–r4 캡처는 1280×754이며 r2/r3 측정 전 메타데이터의 트리는 129항목·초기 캐시 0.25·자식 34개·가시 인덱스 25–53이었다. 과거 큰 화면·트리 126항목/자식 69개 조건과 다르고 측정 중 동시 공식 앱도 없었다. 같은 환경의 전후 대조나 스킨 회귀 배수로 해석하지 않는다.
 
@@ -112,9 +112,15 @@ High 큐 100ms 초과는 r12 34/1,087건(최대 243.0449ms), r11 36/1,095건(최
 
 r12/r11의 상세 flow는 139/137개(완료 134/133개와 통지 5/4개)였고 각 67개 짝 마커와 해시로 연결된 입력 11/10개를 독립 재계산했다. Rendering은 고정 8,192개까지 보존돼 시작 후 88.7230763/88.7728090초에서 끝났고 3,138/3,246개가 누락됐다. 나머지 worker·dispatcher·operation·interaction·detail/flow 손실과 잘못된 스레드 기록은 0이었다. 전체 Rendering 간격·최대값은 알 수 없으며 별도 FirstRenderingAfterLoaded 마커는 이 배열과 다른 기록이다. 원시 Stopwatch 지속시간과 외부 조작 시각을 구분하며 콜백은 물리 입력·GPU 표시·탐색기 완전 준비를 뜻하지 않는다.
 
-시간 기반 추적 준비에서 WPR은 읽기 전용 조회 당시 recording이 없었고 `CPU.Verbose.Memory`의 CSwitch·ReadyThread·SampledProfile 이벤트와 세 스택을 확인했다. 추적은 시작하지 않았으며 기존 dotnet-trace에 포함된 TraceEvent를 이용한 오프라인 ETL 판독·손실 처리·raw Stopwatch/QPC 및 UI native TID 대조는 미검증이다. 과거 native-stack 덤프는 수집 정지 간섭이 있는 스냅샷이므로 반복 대기의 실행/대기 인과를 대신하지 않는다. 당시 조회와 미실행 범위는 실행 checkpoint에 둔다.
+시간 기반 추적 준비에서 WPR의 CSwitch·ReadyThread·SampledProfile 이벤트와 세 스택을 확인했다. 초기 프로파일 인수 형식 오류와 비관리자 실행의 `0xc5585011`은 별도 실패 원문으로 보존한다. [Microsoft의 같은 오류 설명](https://learn.microsoft.com/en-us/windows/apps/develop/performance/disk-memory)을 확인한 뒤, 독립 검토한 제한된 관리자 스크립트로 고유 `etw-calibration-r2` 세션을 수집·정상 종료했다. 기존 recording이 없을 때만 시작했고 자기 세션만 저장했으며 KOTU 앱은 사용하지 않았다.
 
-r6의 7파일 복원은 [당시 정본](https://github.com/zpstudios/kotu/blob/b318668badb35eef4940980b964b313bf2ef6715/docs/features/shell/design-library-A427.md#L88), r8–r10의 복원과 시점별 정상 출력 미복원 표시는 위 고정 원문으로 회수한다. 최신 `normal-restoration-r11.json`과 `artifacts/a446-review/a439-normal-restored-r11-verification.json`은 r12/r11 각각 13파일 변형 제거·674소스·34글꼴/라이선스·정상 Program.Main·Test=true/Standalone=false IL·probe/Details 부재·경고/오류 0과 빌드 서버 종료를 연결한다. 최종 확인에서 프로세스 0, Test 원본 28키·공식 43키 해시와 양쪽 시작 오류 로그 부재를 확인했다. 새 정상 출력 UI는 실행하지 않았고 기존 native DLL 재사용은 새 공식 전체 native 빌드가 아니다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
+실제 ETL 447,862이벤트에서 교정 프로그램의 7개 마커가 원시 Stopwatch 전후 구간과 PID/native TID에 일치했다. 헤더의 QPC clock type 1·10MHz와 알려진 이벤트/버퍼 손실 0을 ETL 별도 재개방으로 확인했다. 696개 CSwitch·192개 Ready에서 독립 계산한 889개 상태 구간도 판독 결과와 같았다. Busy1/Busy2의 350.0156/350.0052ms 중 Running은 349.6043/348.6988ms, Sleep의 504.3114ms 중 Waiting은 504.17ms였다. Busy의 Unknown 0.0012/0.0222ms는 보존한다. 전체 수집·rundown 시간과 세 phase 시간을 혼동하지 않는다. 이는 교정 프로그램의 시간축·스레드 상태 검증이며 KOTU UI TID 대조·High 원인·ETW 관측 부하의 검증은 아니다.
+
+판독기는 같은 QPC의 상충 상태를 Unknown으로 남기고, 비QPC 시계·알 수 없는 손실·요청 범위가 ETL 밖인 경우 판정을 제한한다. 늦게 전달된 스택은 원인 이벤트 QPC로 보존하며 샘플 수를 시간으로 바꾸지 않는다. 심볼 해석·스택 연결·readying thread의 전체 인과는 미검증이다. 과거 native-stack 덤프도 수집 정지 간섭이 있는 스냅샷이므로 반복 대기의 실행/대기 인과를 대신하지 않는다.
+
+r13은 원본 호출을 유지한 별도 Test 빌드의 13파일·12개 C# PDB·진입점·배포 식별을 확인한 뒤 Archive에서 시작했다. 실제 최대화 화면은 1440×855여서 r11/r12의 3413×1392와 달랐다. 관리자 실행 요청은 이후 취소 오류로 끝났고 WPR/ETL은 시작되지 않았다. 승인창이 실제 보였는지 확인하지 않은 안내는 12월 4일 사용자의 질문 뒤 정정했으며 누가 왜 취소했는지는 미확정이다. 계측은 실제 8,399.3472673초 이어졌고 재개 때 창이 최소화돼 있었다. 최소화 시각은 알 수 없다. worker와 각 dispatcher의 drop은 72,834, Rendering drop은 260,571이었다. 원문은 보존하되 정밀 유휴·전체 성능·회귀 비교에 쓰지 않는다. 다음 수집은 관리자 준비 완료를 확인한 뒤 새 검수 계측을 시작하도록 제어 순서를 바꾼다.
+
+r6의 7파일 복원은 [당시 정본](https://github.com/zpstudios/kotu/blob/b318668badb35eef4940980b964b313bf2ef6715/docs/features/shell/design-library-A427.md#L88), r8–r10의 복원과 시점별 정상 출력 미복원 표시는 위 고정 원문, r12/r11 복원은 [당시 기록](https://github.com/zpstudios/kotu/blob/061efd2e11bea2ecd581e7ac9029743b4f30fab5/docs/features/shell/design-library-A427.md#L117)으로 회수한다. 최신 `normal-restoration-r13.json`과 `artifacts/a446-review/a439-normal-restored-r13-verification.json`은 검수 앱 정상 종료·최대화 한 키만 바뀐 Test 원본 28키 복원·13파일 변형 제거·674소스·34글꼴/라이선스·정상 Program.Main·Test=true/Standalone=false IL·probe/Details 부재·경고/오류 0과 빌드 서버 종료를 연결한다. 최종 확인에서 프로세스 0, 공식 43키 해시와 양쪽 시작 오류 로그 부재를 확인했다. 새 정상 출력 UI는 실행하지 않았고 기존 native DLL 재사용은 새 공식 전체 native 빌드가 아니다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
 
 <a id="a446"></a>
 ### A446 KOTU Fit 조사와 주 글꼴 복원 판단
