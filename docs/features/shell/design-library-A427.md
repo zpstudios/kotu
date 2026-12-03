@@ -92,23 +92,29 @@ High 큐의 100ms 초과는 r5 31건, r6 32건, r7 31/994건(최대 179.2614ms)�
 
 r8은 원본 호출을 유지하면서 선택 복원 내부·기존 Loaded 핸들러·ApplyTileSize/SizeChanged의 제한된 구간을 추가 계측했다. 문맥 압축과 커널 초기화로 실제 1,327.9725536초에 한 순환만 마쳐 재방문이 없었고, 전체 통계·정밀 유휴·회귀 비교에는 부적격이다. 공백 전에 끝난 첫 Archive만 제한 관측했으며 짧은 선택/Loaded 핸들러 구간은 전환 후반의 전체 대기를 설명하지 못했다. 3413×1392 기하·39.893초 시작 대기·내부 수치·트리와 Loaded 순서·버퍼 손실·당시 13파일 복원은 [r8 고정 원문](https://github.com/zpstudios/kotu/blob/5f936351e6eefa51e1eaf195b57e780b7da22baa/docs/features/shell/design-library-A427.md#L93-L101)에 보존한다. 소유자 등록 전 호출·개별 컨테이너·MeasureOverride·기타 프레임워크 작업은 이 계측에서 분리되지 않는다.
 
-r9는 r8의 원본 호출·내부 계측·고정 버퍼를 유지한 새 Test 프로세스에서 원본 28키·3413×1392 화면으로 두 순환을 중단 없이 완료했다. 실제 측정은 113.4349047초, 실행 요청→측정 시작은 40.000초였다. r10은 같은 내부 계측에서 ShowEntries의 명시적 `ActiveItems.UpdateLayout();` 한 문장만 단계 전용으로 생략했다. 시작 대기는 40.002초였지만 Menu2→ObserveMenu2 사이에 문맥 압축으로 161.956초(예정 6.245초)가 걸려 두 Archive 방문 모두 공백 뒤였다. 실제 268.4680099초에 두 순환을 마쳤어도 전체 유휴·조작 간격·회귀 비교에는 부적격이다. 두 회차 모두 측정 중 명시적 UIA·빌드·근거 파일 쓰기 없이 조작 뒤 캡처만 조회했으며 외부 활동은 통제하지 않았다. 다음은 각 회차에서 기록한 첫 방문/재방문 값으로, 중단 차이를 무시한 효과 비교나 중첩 합산에 쓰지 않는다.
+r9는 원본 호출·내부 계측으로 두 순환을 중단 없이 마쳤고, r10은 ShowEntries의 명시적 `ActiveItems.UpdateLayout();` 한 문장만 단계 전용으로 생략했다. r10은 문맥 압축에 따른 161.956초 공백 뒤에 두 Archive 방문이 모두 있어 전체 유휴·조작 간격·회귀 비교에 부적격이다. 생략 때 긴 호출 위치를 RestoreAnchor의 실제 UpdateLayout으로 좁혔지만 이동량·전체 효과는 확정하지 않았다. r9의 반복 High 대기 29개도 계측 완료 flow와 겹치지 않았다. 조건·개별 수치·버퍼 손실·당시 복원은 [r9/r10 고정 원문](https://github.com/zpstudios/kotu/blob/ce2c537a53ae0da83284377a4611c7ac27c9c1ff/docs/features/shell/design-library-A427.md#L95-L111)과 [고정 근거 입구](https://github.com/zpstudios/kotu/blob/ce2c537a53ae0da83284377a4611c7ac27c9c1ff/docs/history/evidence-index.md#L9)로 회수한다.
 
-| 관측 구간 | r9 원본 호출 | r10 단계 생략 |
+이후 실제 실행 순서는 **r12 단계 생략→예약 번호 r11 원본 복귀**다. 고정 r10 입력과 준비된 r11 도구를 덮지 않고, 각각 새 Test 프로세스·원본 28키·3413×1392 화면에서 같은 내부 계측·버퍼로 두 순환을 중단 없이 완료했다. 실제 측정은 123.9802186/125.0237597초, 실행 요청→측정 시작은 42.921/40.006초였다. 최대 조작 간격은 13.458/17.092초, 계획 대비 최대 지연은 22.060/13.594초여서 무중단을 같은 조작 간격으로 해석하지 않는다. 측정 중 명시적 UIA·빌드·근거 파일 쓰기 없이 조작 뒤 캡처만 조회했으며 외부 활동은 통제하지 않았다. 다음 쌍은 각 회차의 첫 방문/재방문이며 중첩된 경과를 합산하지 않는다.
+
+| 관측 구간 | r12 단계 생략 | r11 원본 복귀 |
 |---|---:|---:|
-| ShowEntries 전체 | 88.7552/10.6012ms | 83.2796/7.6240ms |
-| ShowEntries 명시적 UpdateLayout | 77.0486/5.4621ms | 빈 슬롯 0.0005/0.0001ms |
-| RestoreDisplaySelection 호출부 | 2.0126/0.3597ms | 72.9620/4.6459ms |
-| RestoreAnchor 내부 실제 UpdateLayout | 0.1617/0.0741ms | 71.1849/4.4138ms |
-| Archive ItemClick→ViewLoaded | 358.2899/37.1372ms | 353.5405/33.0353ms |
+| ShowEntries 전체 | 57.9376/9.4226ms | 87.6405/9.7051ms |
+| ShowEntries 명시적 UpdateLayout | 빈 슬롯 0.0004/0.0002ms | 73.4010/5.2075ms |
+| RestoreDisplaySelection 호출부 | 47.1601/5.8684ms | 2.4538/0.3109ms |
+| RestoreAnchor 내부 ScrollIntoView | 19.1933/0.0529ms | 0.5365/0.0480ms |
+| RestoreAnchor 내부 실제 UpdateLayout | 26.6687/5.4855ms | 0.1761/0.0695ms |
+| Archive ItemClick→ViewLoaded | 309.8352/212.1713ms | 415.2770/32.6139ms |
+| Archive ItemClick→첫 Rendering | 312.1195/212.5612ms | 418.1966/32.9353ms |
 
-두 회차의 각 방문은 `RestoreFocusRequested=0`, `AnchorTargetPresent=1`이었다. r10의 선택 복원 안에서 길게 걸린 실제 호출 위치는 RestoreAnchor의 UpdateLayout으로 좁혔다. 빈 슬롯은 마커 사이 경과일 뿐 레이아웃 호출 비용이 아니며, 중첩 호출·공유 레이아웃을 포함한 Anchor 값도 독립 CPU 비용이 아니다. 중단·시작 조건·계측·캐시·순차 실행 차이가 남아 같은 작업의 정확한 이동량이나 삭제의 전체 효과·스킨 인과를 확정하지 않는다. 첫 r10 트리 scope는 ItemClick 뒤 254.8394–341.4139ms(전체 86.5745ms, UpdateLayout 85.7274ms)로 ViewLoaded 앞이었다. 재방문에는 해당 트리·Loaded 핸들러 flow가 없으며 이를 0비용이나 완전 준비로 세지 않는다. Loaded 뒤 트리 작업도 존재하는 이전 관측을 유지하며 호출 삭제를 제품 수리로 채택하지 않았다.
+각 방문은 `RestoreFocusRequested=0`, `AnchorTargetPresent=1`이었다. 생략 때 후속 Anchor의 긴 실제 호출을 다시 관측했지만 빈 슬롯은 레이아웃 비용이 아니고, Anchor 값도 중첩 호출·공유 레이아웃을 포함한 경과다. 첫 전환과 재방문의 전체 시간 차이는 방향도 같지 않으며 시작 대기·조작 간격·계측·캐시·순차 실행 차이가 남는다. 같은 작업의 정확한 이동량·삭제의 전체 효과·스킨 인과를 확정하지 않았고 호출 삭제를 제품 수리로 채택하지 않았다. 첫 트리 scope는 ItemClick 뒤 r12 382.2440–444.3816ms, r11 341.0012–404.9798ms이며 실제 UpdateLayout은 60.9690/63.2349ms였다. r12는 ViewLoaded 뒤, r11은 앞이므로 Loaded와 그 뒤 첫 Rendering은 트리 준비 완료가 아니다. 재방문에는 해당 트리·Loaded 핸들러 flow가 없으며 이를 0비용으로 세지 않는다.
 
-r9의 High 큐 100ms 초과는 29/999건(최대 184.5065ms), 모두 송신 당시 최신 ItemClick이 Archive인 구간이었고 해당 표본의 GC 정지는 0이었다. 이 29개 송신→수신 구간은 기록된 완료 동기 scope 104개 및 비동기 포함 완료 flow 133개와 모두 겹치지 않았으며 구간 안의 detail 기록도 없었다. 따라서 이번에 계측한 선택/트리 호출로 반복 대기의 원인을 설명하지 못한다. 이는 계측하지 않은 UI 작업이나 외부 활동의 부재를 뜻하지 않으며 비동기 경과를 UI 점유로 바꾸어 해석하지 않는다.
+High 큐 100ms 초과는 r12 34/1,087건(최대 243.0449ms), r11 36/1,095건(최대 224.4816ms)이었다. 모두 송신 당시 최신 ItemClick이 Archive였고 해당 표본의 프로세스 GC 정지는 0이었다. 각 송신→수신 구간은 해당 회차의 완료 동기 scope 105/104개와 비동기 포함 전체 완료 flow 134/133개 모두에 겹치지 않았으며 구간 내부 detail 기록도 없었다. 따라서 이번에 이름 붙여 계측한 선택/트리 호출은 반복 대기를 설명하지 못한다. 이는 다른 UI 작업·외부 활동이 없었다는 뜻이 아니며 비동기 경과를 UI 점유로 바꾸거나 외부 UIA 원인으로 귀속하지 않는다.
 
-r9/r10의 상세 flow는 각각 137/136개(완료 133/132개와 통지 4개)였고 interaction/detail drop·flow drop·잘못된 스레드는 0이었다. Rendering은 고정 8,192개까지 보존돼 각각 시작 후 88.0914883/82.6063028초에서 끝났고 2,166/17,729개가 누락됐다. r10은 첫 Archive 전에 이 배열이 소진됐고 dispatcher 1,068개·worker 372개도 누락돼 보존된 통계나 최대값을 전체 회차로 확대할 수 없다. 별도 FirstRenderingAfterLoaded 마커는 이 배열과 다른 기록이며 물리 입력·GPU 표시·탐색기 완전 준비를 뜻하지 않는다. 원시 시계와 외부 조작 시각을 구분하고, 집계가 해시로 연결하는 r9 10개·r10 11개 입력을 보존한다.
+r12/r11의 상세 flow는 139/137개(완료 134/133개와 통지 5/4개)였고 각 67개 짝 마커와 해시로 연결된 입력 11/10개를 독립 재계산했다. Rendering은 고정 8,192개까지 보존돼 시작 후 88.7230763/88.7728090초에서 끝났고 3,138/3,246개가 누락됐다. 나머지 worker·dispatcher·operation·interaction·detail/flow 손실과 잘못된 스레드 기록은 0이었다. 전체 Rendering 간격·최대값은 알 수 없으며 별도 FirstRenderingAfterLoaded 마커는 이 배열과 다른 기록이다. 원시 Stopwatch 지속시간과 외부 조작 시각을 구분하며 콜백은 물리 입력·GPU 표시·탐색기 완전 준비를 뜻하지 않는다.
 
-r6의 7파일 복원은 [당시 정본](https://github.com/zpstudios/kotu/blob/b318668badb35eef4940980b964b313bf2ef6715/docs/features/shell/design-library-A427.md#L88), r8 복원은 위 고정 원문으로 회수한다. 최신 `normal-restoration-r10.json`과 `artifacts/a446-review/a439-normal-restored-r10-verification.json`은 r10의 13파일 변형 제거·674소스·34글꼴/라이선스·정상 Program.Main·Test=true/Standalone=false IL·probe/Details 부재·경고/오류 0과 빌드 서버 종료를 연결한다. 해당 최종 확인에서 프로세스 0, Test 원본 28키·공식 43키 해시와 양쪽 시작 오류 로그 부재를 확인했다. r9/r10 설정 복원 기록의 정상 출력 미복원 표시는 각각 그 시점의 상태이며 이 최종 복원을 대체하지 않는다. 새 정상 출력 UI는 실행하지 않았고 기존 native DLL 재사용은 새 공식 전체 native 빌드가 아니다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
+시간 기반 추적 준비에서 WPR은 읽기 전용 조회 당시 recording이 없었고 `CPU.Verbose.Memory`의 CSwitch·ReadyThread·SampledProfile 이벤트와 세 스택을 확인했다. 추적은 시작하지 않았으며 기존 dotnet-trace에 포함된 TraceEvent를 이용한 오프라인 ETL 판독·손실 처리·raw Stopwatch/QPC 및 UI native TID 대조는 미검증이다. 과거 native-stack 덤프는 수집 정지 간섭이 있는 스냅샷이므로 반복 대기의 실행/대기 인과를 대신하지 않는다. 당시 조회와 미실행 범위는 실행 checkpoint에 둔다.
+
+r6의 7파일 복원은 [당시 정본](https://github.com/zpstudios/kotu/blob/b318668badb35eef4940980b964b313bf2ef6715/docs/features/shell/design-library-A427.md#L88), r8–r10의 복원과 시점별 정상 출력 미복원 표시는 위 고정 원문으로 회수한다. 최신 `normal-restoration-r11.json`과 `artifacts/a446-review/a439-normal-restored-r11-verification.json`은 r12/r11 각각 13파일 변형 제거·674소스·34글꼴/라이선스·정상 Program.Main·Test=true/Standalone=false IL·probe/Details 부재·경고/오류 0과 빌드 서버 종료를 연결한다. 최종 확인에서 프로세스 0, Test 원본 28키·공식 43키 해시와 양쪽 시작 오류 로그 부재를 확인했다. 새 정상 출력 UI는 실행하지 않았고 기존 native DLL 재사용은 새 공식 전체 native 빌드가 아니다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
 
 <a id="a446"></a>
 ### A446 KOTU Fit 조사와 주 글꼴 복원 판단
