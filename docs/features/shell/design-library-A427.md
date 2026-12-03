@@ -72,7 +72,7 @@ r4 상세 버퍼의 drop·flow drop·잘못된 스레드 기록은 0이었다. F
 
 코드 정독에서 `ShowEntries`와 보기 전환·선택/초점·스크롤 복원에도 `UpdateLayout` 호출이 확인됐다. 실제 스킨 전 제품 `d87dc7db79a8674fdd2799874c0587523d269c63`에도 `ShowEntries`의 `ActiveItems.UpdateLayout`→`ApplyTileSize`→`RestoreDisplaySelection`, 트리의 `UpdateLayout`/`ScrollIntoView`, 최초 썸네일 생성·부착·기하 경로가 존재했다. 경로 존재는 신규 스킨 원인이나 런타임 비용 동등의 증거가 아니다. 호출 삭제·지연은 선택·초점·논리 스크롤 앵커·이름 변경을 회귀시키거나 비용을 다른 호출로 옮길 수 있다. 기존 Loading/MeasureOverride의 첫 측정 전 셀 치수 적용과 캐시 0.25 수리를 보존한다.
 
-r1–r4 준비 중 도구의 일반 exe 경로 요청은 공식 앱을 열었다. Hardware·문서 없음 확인 후 정상 종료하고 달라진 높이 1080→원래 1010만 복원했으며 업데이트 확인 시각은 보존했다. 이후 `process:` 경로로 Test를 구분했다. r4 종료 후 6파일 manifest로 단계 계측을 원복하고 정상 Test 출력을 다시 빌드해 674소스·34글꼴/라이선스·정상 진입점·진단 코드와 추가 Details 소스 부재를 대조했다. 당시 프로세스는 0, Test 원본 28키는 복원됐고 공식 43키는 확인 시각만 달랐다. 새 정상 출력 UI 실행은 하지 않았다. 이 역사적 `normal-restoration.json`과 설치·보호본은 아래 r6 복원으로 덮지 않았다.
+r1–r4 준비 중 도구의 일반 exe 경로 요청은 공식 앱을 열었다. Hardware·문서 없음 확인 후 정상 종료하고 달라진 높이 1080→원래 1010만 복원했으며 업데이트 확인 시각은 보존했다. 이후 `process:` 경로로 Test를 구분했다. r4 종료 후 6파일 manifest로 단계 계측을 원복하고 정상 Test 출력을 다시 빌드해 674소스·34글꼴/라이선스·정상 진입점·진단 코드와 추가 Details 소스 부재를 대조했다. 당시 프로세스는 0, Test 원본 28키는 복원됐고 공식 43키는 확인 시각만 달랐다. 새 정상 출력 UI 실행은 하지 않았다. 이 역사적 `normal-restoration.json`과 설치·보호본은 후속 복원으로 덮지 않았다.
 
 r5/r6는 각각 새 Test 프로세스와 원본 28키 설정에서 Hardware→Settings→Archive→Hardware를 두 순환했다. 최대화 캡처는 두 회차 모두 3413×1392로, r1–r4의 1280×754와 다르다. 측정 중 명시적 UIA 조회·동시 공식 앱·빌드는 없었고 조작 뒤 캡처만 조회했다. r5는 동작을 유지한 채 `ShowEntries` 전체와 내부 세 호출을 분리했고, r6는 단계 복사본에서 그 안의 명시적 `ActiveItems.UpdateLayout();` 한 문장만 생략했다. 다른 레이아웃·치수·선택 호출과 캐시·접근성은 변경하지 않았다. 다음 값의 쌍은 첫 방문/재방문이며 중첩된 경과시간을 합산하지 않는다.
 
@@ -80,12 +80,25 @@ r5/r6는 각각 새 Test 프로세스와 원본 28키 설정에서 Hardware→Se
 |---|---:|---:|---:|---:|---:|
 | r5 원본 호출 | 122.4896762초 | 93.0675/12.1801ms | 81.5577/7.4871ms | 1.7792/0.4896ms | 522.5378/225.5612ms |
 | r6 단계 생략 | 113.4100811초 | 86.2719/9.4494ms | 생략한 빈 슬롯 | 74.3389/5.601ms | 345.2431/33.6503ms |
+| r7 원본 복귀 | 113.3276105초 | 89.8252/7.8126ms | 78.3140/4.0768ms | 1.6836/0.3116ms | 338.3460/32.4574ms |
 
 r6의 생략 슬롯 전후 마커는 0.0018/0.0001ms로 남았지만 호출 비용이 아니라 빈 구간과 기록 비용이다. 선택 복원 구간의 증가와 그 안의 SizeChanged 통지는 비용 이동과 양립하나, 중첩된 실제 `UpdateLayout` 호출을 분리하지 않아 이동량·호출 위치는 미확정이다. 트리의 첫 `UpdateLayout`은 r5 37.9647ms, r6 19.4295ms였고 재방문 짝은 없다. 전체 전환 차이는 `ShowEntries` 차이보다 훨씬 크며, 순차 실행·시간/조작 간격·캐시·백그라운드 활동 차이가 남는다. 단순 삭제가 전체 전환을 개선했다거나 스킨이 원인이라고 귀속하지 않았고 제품 수리로 채택하지 않았다.
 
-High 큐의 100ms 초과는 r5 31건, r6 32건으로 모두 송신 당시 최신 ItemClick이 Archive인 구간에 속했다. 해당 표본의 프로세스 GC 정지는 0이지만 전체 회차 GC 정지는 각각 220.177/266.013ms였다. 모듈 분류를 안정 화면만의 비용으로 해석하거나 우선순위별 중첩 GC를 합산하지 않는다. Rendering 타임스탬프는 8,192개까지 보존돼 r5는 시작 후 88.2899567초 뒤 2,985개, r6는 89.8696706초 뒤 2,117개를 기록하지 못했다. 따라서 Rendering 간격·최대값은 보존된 앞부분의 값이고 전체 회차의 공백을 보증하지 않는다. 별도 전환/상호작용·detail 버퍼의 drop·flow drop·잘못된 스레드는 0이며 `FirstRenderingAfterLoaded`는 Rendering 배열과 별도 기록이다.
+r7은 새 Test 프로세스·원본 28키·3413×1392 캡처에서 r5의 원본 호출과 같은 계측·버퍼로 두 순환했다. r6의 조작 간격을 목표로 실제 시각을 기록했으며 실행 요청→측정 시작은 44.724초였다. r5/r6는 실행 요청 시각이 없어 시작 전 대기 동등성을 주장하지 않는다. 측정 중 명시적 UIA·빌드·근거 파일 쓰기·동시 공식 앱 없이 조작 뒤 캡처만 조회했다. 원본 호출 복귀 뒤 전체 전환은 r6와 비슷한 값이므로 r5→r6 차이를 호출 삭제의 효과로 귀속할 수 없다. 추가 회차의 순서·계측·캐시·외부 활동 차이도 남는다.
 
-r6 종료 뒤 7파일 manifest로 단계 변형을 제거하고 정상 출력을 복원했다. `normal-restoration-r6.json`과 `artifacts/a446-review/a439-normal-restored-r6-verification.json`은 674소스·34글꼴/라이선스·정상 진입점·Test=true/Standalone=false IL·probe 부재·경고/오류 0을 연결한다. 해당 확인에서 프로세스 0, Test 원본 28키와 공식 43키는 재개 기준과 같고 양쪽 시작 오류 로그는 없었다. 새 정상 출력 UI는 실행하지 않았으며 기존 공식 native DLL 재사용은 새 전체 native 빌드를 대신하지 않는다. 원래 호출 복귀 및 선택 복원 내부·후속 Loaded 분리의 [다음 행동](../../HANDOVER.md), [원문·도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
+첫 Archive의 `ScrollTreeSync`는 ItemClick 기준 r5 470.8167–509.5301ms, r6 440.0113–460.5232ms, r7 433.3546–453.7224ms였다. 각 ViewLoaded는 519.4892/342.7749/335.7792ms여서 r6/r7은 Loaded 뒤에 해당 트리 작업을 수행했다. Loaded나 그 뒤 첫 Rendering은 트리 준비 완료가 아니며, 전환 비교에는 이후 트리 구간도 포함해야 한다.
+
+High 큐의 100ms 초과는 r5 31건, r6 32건, r7 31/994건(최대 179.2614ms)으로 모두 송신 당시 최신 ItemClick이 Archive인 구간에 속했다. 해당 표본의 프로세스 GC 정지는 0이지만 전체 회차 GC 정지는 각각 220.177/266.013/235.911ms였다. 모듈 분류를 안정 화면만의 비용으로 해석하거나 우선순위별 중첩 GC를 합산하지 않는다. Rendering 타임스탬프는 8,192개까지 보존돼 r5/r6/r7은 각각 시작 후 88.2899567/89.8696706/88.5698091초 뒤 2,985/2,117/2,188개를 기록하지 못했다. 따라서 Rendering 간격·최대값은 보존된 앞부분의 값이고 전체 회차의 공백을 보증하지 않는다. 별도 전환/상호작용·detail 버퍼의 drop·flow drop·잘못된 스레드는 0이며 `FirstRenderingAfterLoaded`는 Rendering 배열과 별도 기록이다.
+
+r8은 원본 호출을 유지한 채 선택 복원 내부·기존 Loaded 핸들러·ApplyTileSize/SizeChanged의 제한된 구간을 추가 계측했다. 캡처는 3413×1392, 실행 요청→시작은 39.893초였다. 문맥 압축과 도구 커널 초기화로 Menu3→Hardware1의 조작 간격이 약 21분으로 늘어 실제 회차는 1,327.9725536초였고 한 순환만 마쳐 재방문은 없다. 이 공백은 제품의 전환 지연 측정값이 아니다. 전체 통계·정밀 유휴·회귀 비교에 사용하지 않으며, 공백 전에 완료된 첫 Archive의 짝 마커만 제한 관측으로 남긴다. 명시적 UIA·빌드·근거 파일 쓰기는 없었으나 중단 중 읽기 전용 스킬 문서를 조회했고 외부 활동은 측정하지 않았다.
+
+이 첫 전환의 ShowEntries는 88.3054ms, 기존 명시적 UpdateLayout은 75.1661ms, 호출부 RestoreDisplaySelection 쌍은 2.0817ms였다. 선택 복원 메서드 내부 scope는 1.6247ms로 기록 경계가 다르며 서로 빼서 JIT 등 특정 비용으로 귀속하지 않는다. `RestoreFocusRequested=0`이고 FocusPresentationItem flow는 없었다. `AnchorTargetPresent=1`인 RestoreAnchor 전체는 0.7185ms, 기존 ScrollIntoView/UpdateLayout은 각각 0.5249/0.1811ms, ReconcileTileSelection은 0.3683ms였다. r6에는 이 내부 계측이 없으므로 생략된 레이아웃 비용이 RestoreAnchor로 이동했다고 단정하지 않는다.
+
+기존 썸네일 Loaded 핸들러 5개의 개별 scope는 0.2461–0.9033ms, ActiveItems.Loaded는 0.0378ms였고 ApplyTileSize는 중첩 구간이다. 이 관측만으로 SetContentState 종료→ViewLoaded 421.4204ms를 설명하지 못한다. ItemClick 뒤 트리 scope는 484.6537–512.5361ms(기존 UpdateLayout 27.3445ms), 썸네일의 Loaded 핸들러들은 517.4307–520.9019ms 구간, ViewLoaded는 522.5042ms, 첫 Rendering은 525.2453ms였다. 중첩·비동기 경과를 합산하거나 UI 점유로 세지 않는다. 관찰자의 Loaded 통지는 핸들러 종료 뒤의 시각일 뿐이며 소유자 등록 전 호출, 개별 컨테이너·MeasureOverride·기타 프레임워크 작업은 이 계측으로 분리되지 않는다.
+
+r8 상세 flow 80개는 drop·flow drop·잘못된 스레드가 모두 0이었지만, Rendering은 시작 후 87.5784955초까지 8,192개만 보존하고 123,791개를 버렸으며 dispatcher 용량 초과는 합계 29,560개였다. 보존된 앞부분과 별도 전환 마커를 전체 회차의 최대 지연·정상 유휴 증거로 확대하지 않는다. 원본 호출 삭제를 제품 수리로 채택하지 않았고 전체 A439 지연과 스킨 인과는 미해결이다.
+
+r6의 7파일 단계 제거·정상 출력·설정 복원은 [당시 정본](https://github.com/zpstudios/kotu/blob/b318668badb35eef4940980b964b313bf2ef6715/docs/features/shell/design-library-A427.md#L88)에 남긴다. r8 종료 뒤에는 13파일 manifest로 단계 변형을 제거하고 정상 출력을 복원했다. `normal-restoration-r8.json`과 `artifacts/a446-review/a439-normal-restored-r8-verification.json`은 674소스·34글꼴/라이선스·정상 Program.Main·Test=true/Standalone=false IL·probe/Details 부재·경고/오류 0을 연결한다. 해당 확인에서 프로세스 0, Test 원본 28키와 공식 43키는 재개 기준과 같고 양쪽 시작 오류 로그는 없었다. Test 종료 때 달라진 window.maximized 한 키를 포함해 원본을 복원했다. 새 정상 출력 UI는 실행하지 않았으며 기존 공식 native DLL 재사용은 새 전체 native 빌드를 대신하지 않는다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
 
 <a id="a446"></a>
 ### A446 KOTU Fit 조사와 주 글꼴 복원 판단
