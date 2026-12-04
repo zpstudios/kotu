@@ -180,6 +180,22 @@ High/Normal은 각각 670개 완료, Low는 669개 완료와 종료 시 미완�
 
 양 경계는 native client 2560×1463·DPI192, XamlRoot 1280×731.5/raster 2, Root 2560×1463/상대 배율 0.5·Test 100%가 같았다. 트리는 조상까지 가시·131항목·자식 78개·캐시 0.25/인덱스 0–77·가시 0–62로 같고 순회 오류·한도 도달은 없었다. 경계의 일치는 중간 불변이나 캡처 픽셀과 native/XAML 단위의 동일성 증명이 아니다. 정상 종료 후 측정 DLL/PDB 네 파일을 보존하고 정확한 15파일 CheckOnly→Restore와 정상 Test publish 1회·경고/오류 0, 674소스·34글꼴/라이선스·정상 진입점/배포 식별·진단 코드/PDB 문서 부재·PE/PDB GUID를 검증했다. Test 원본 28키는 정확히 복원됐고 공식 43키·오류 로그 부재는 유지됐다. 정상 출력 UI는 새로 실행하지 않았으며 기존 공식 설치·보호 자료는 불변이다. 수치·타이머 순서·포괄 대조는 `etw-geometry-r21-analysis.json`, 수집·준비·복원 경로는 [공유 근거](../../history/evidence-index.md#a439-interaction-current), 바뀐 다음 측정 조건은 [HANDOVER](../../HANDOVER.md)를 따른다.
 
+#### r22 선행 File 녹화와 손실에 따른 해석 제한
+
+r22는 제품 변경 없이 `9877bd43adefd0d95c2407c7a8f69c7f7a238cf5`의 별도 Test stage에서 준비·독립 검토를 거쳤다. 고유 wrapper가 CPU.Verbose와 marker를 **File 모드로 시작하고 recording을 확인한 뒤 ready**를 공개했으며 그 뒤 앱을 생성했다. 준비의 profiledetails는 CPU system/event 각각 1024KB×20, marker 정의는 64KB×8이었지만 실제 시작 직후 collector 상태는 각각 **1024/1024/64KB·24 buffers**였다. 이 초기 상태의 손실 0을 최종 손실 0으로 사용하지 않는다. go 뒤 30초 동안 wrapper 자체 poll/read/write도 없고, 이후 자동 저장·정상 종료 확인과 별도 stop nonce까지 녹화를 유지했다. 저장 ETL은 2,228,224,000바이트다. File I/O·계측·외부 활동의 부하는 통제되지 않았으며 이를 손실 원인으로 확정하지 않는다.
+
+probe QPC `10593268709257–10594018855786`/10MHz는 **75,014.6529ms**이고 `deadline-stop-75s`로 저장됐다. 단일 tick·현재 세션 일치·Stop/구독 해제 성공·오류 null과 arm→Start 반환→probe→fire→Freeze→disarm→후경계 순서를 확인했다. Fired는 명목 deadline보다 **137,078tick(13.7078ms) 늦었으며** 강제 시간 상한은 아니다. High/Normal/Low 완료는 663/663/662, 종료 시 pending·rejected·버퍼 drop은 0, pending 중 송신 생략은 14/14/15로 구분한다. worker·Rendering·operation·interaction·detail/flow drop과 잘못된 스레드 기록은 0이고 worker 오류는 null이다. High의 100ms 초과는 **10개·최대 295.0889ms**, 각 긴 표본의 GC 정지는 0이며 전체 프로세스 GC 정지 29.683ms와 다르다. 긴 표본의 송신·수신은 probe 시작 후 0.214–21.350초, 모두 go 전이다. 이 구간에는 F10 context menu·Escape·캡처·제어 파일 작업이 있어 정밀 유휴나 특정 전환 비용으로 귀속하지 않는다.
+
+stable QPC `10593493489521–10593793718581`는 **30,022.906ms**다. 완전히 포함된 High 271개는 긴 표본 0·최대 0.6925ms다. go 게시 직전 기록부터 첫 사후 작업까지 약 112초 동안 담당자는 clock 대기·대화만 했다고 기록했고, 실제 정수 경계는 stable을 포함한다. 무입력·무캡처·무UIA·무빌드·무근거 파일 작업과 ETW 자체 쓰기를 구분한다. 안정 구간의 비재현을 전체 회차의 해결로 세지 않는다.
+
+별도 live 관측의 PID19232·실행 경로·시작 FILETIME 문자열을 보존했고 UI native TID는 29184다. reader의 `KOTU.exe` Process/Start·Stop과 대상 Thread/Start·Stop은 각각 한 건이다. WPR 시작 성공→ready→process/thread Start→live PID 관측→probe→thread/process Stop→process 부재 확인→소유 WPR stop 순서를 raw QPC로 대조했다. 이는 수명 양 경계 레코드의 관측이며 손실 없는 전체 수명 이력이나 독립 native header 증명은 아니다.
+
+새 reader는 22,302,830 decoded 이벤트·381,122 exported 행을 읽었다. QPC clock 1·10MHz·decoded 역전 0, 시간 범위 `10592154932655–10595243562858` 안에 **긴 High 10개 모두** 들어온다. 그러나 최종 **EventsLost 12,358, explicit loss 0**이며 중첩 가능한 지표를 합산하지 않는다. 손실 위치는 불명이고 same-QPC 변경 125개·상충 125그룹도 있어 **timeline 전체가 tainted**다. 시간 범위 포함은 완전한 이벤트 포괄과 다르며 상태별 기간 합계·독립 스택 귀속·지연 인과를 도출하지 않는다. r15의 taint·변환 경고, raw7/네이티브 규약/TraceEvent 표시명·실제 DLL/태그 소스·전체 버전과 키 귀속의 기존 한계도 유지한다.
+
+기존 reader는 이벤트 내보내기 뒤 마지막 `File.ReadAllBytes` 해시에서 2GiB 배열 제한으로 실패해 summary를 만들지 못했다. 실패 원문과 230,296,086바이트 event 출력을 보존하고, 별도 사본의 Hash 메서드만 `File.OpenRead`/스트림 SHA256으로 바꿨다. 빌드 경고/오류 0·기존 10시험·실제 2.2GB compiled hash·독립 검토 뒤 새 prefix로 재판독했으며 event 출력은 이전과 바이트/해시가 같다. 판독·reducer·귀속 로직을 바꾼 것이 아니고 손실/상충을 해제하지 않는다. 두 판독과 분석의 입력 읽기 잠금·전후 해시가 일치한다.
+
+가시 Archive 양 경계는 native2560×1463/DPI192, XamlRoot1280×731.5/raster2, Root2560×1463/상대 배율0.5·Test100%, tree131항목/자식78/cache0.25·캐시0–77/가시0–62로 같다. 중간 불변은 미입증이다. 정상 종료 후 측정 DLL/PDB 네 파일 보존, 정확15파일 CheckOnly→Restore, 정상 Test publish 1회·경고/오류0·674소스·34글꼴/라이선스·normal Main/Test 식별·진단형/PDB 문서 부재·PE/PDB 일치를 확인했다. Test28키는 정확 복원, 공식43키·시작 오류 로그 부재는 유지했고 정상 출력 UI는 새로 실행하지 않았다. 기존 공식 설치·보호 자료는 보존한다. 수치 정본은 `etw-geometry-r22-analysis.json`, 원문·실패·검토·복원은 [공유 근거](../../history/evidence-index.md#a439-interaction-current), 다음 안전 수집 조건은 [HANDOVER](../../HANDOVER.md)다.
+
 <a id="a446"></a>
 ### A446 KOTU Fit 조사와 주 글꼴 복원 판단
 
