@@ -140,7 +140,7 @@ r18 측정 앱/Core DLL·PDB 네 파일을 보존했고 정상 종료 후 `app.u
 
 r19의 label/RunId는 `a439-etw-geometry-r19`이며 15파일 계측 단계·출력으로 준비했다. r18의 원본 호출·내부 계측·버퍼에 단발 75초 DispatcherQueueTimer를 추가했다. 타이머 생성·구독·arm은 측정 전에, 시작은 Session.Start 직전에 수행하고 tick 한 번의 원시 QPC/UTC를 남긴 뒤 기존 `Stop("deadline-stop-75s")`으로 Freeze·저장하도록 준비했다. 세션 identity guard와 수동 Stop·setup 실패·OnClosed의 정지/구독 해제를 검토했고 직렬화 메타데이터에는 session/window/timer 참조를 넣지 않는다. 측정 중 반복 poll·트리/layout·파일 관측을 추가하지 않았다. UI가 막히면 tick이 늦어질 수 있어 75초는 강제 시간 상한이 아니며 이 타이머 자체도 r18과 다른 계측 조건이다.
 
-r19는 당시 HEAD `6b8ba1c7442ff0e46cd5fcfab931a454117ac416`를 명시한 빌드 1회·경고/오류 0, root 674소스·유일 override·34글꼴/라이선스·PDB 14개 소스 체크섬·Test 진입점/배포 식별 검사를 통과했다. `etw-geometry-r19-independent-review.json`은 준비 범위를 한계부 통과·차단 0으로 확인했다. 계획은 Archive를 먼저 열어 가시 상태를 확인한 뒤 측정하므로 첫 전환·재방문 비용은 범위 밖이다. 시작/수동 중단은 모두 Ctrl+Shift+F10이다. 실제 타이머 전달·예외 경로·직렬화·자동 저장과 UI/기하/가시 트리·ETW 수집은 아직 미검증이다.
+r19는 당시 HEAD `6b8ba1c7442ff0e46cd5fcfab931a454117ac416`를 명시한 빌드 1회·경고/오류 0, root 674소스·유일 override·34글꼴/라이선스·PDB 14개 소스 체크섬·Test 진입점/배포 식별 검사를 통과했다. `etw-geometry-r19-independent-review.json`은 준비 범위를 한계부 통과·차단 0으로 확인했다. 계획은 Archive를 먼저 열어 가시 상태를 확인한 뒤 측정하므로 첫 전환·재방문 비용은 범위 밖이다. 시작/수동 중단은 모두 Ctrl+Shift+F10이다. 그 회차에서는 실제 타이머 전달·예외 경로·직렬화·자동 저장과 UI/기하/가시 트리·ETW 수집이 미검증으로 남았다.
 
 인수 뒤 새 사전 관측에서 앱·consent·wrapper 0, default/r15/r19 WPR 비기록과 원본 설정을 확인했다. 12월 4일 11:55:05.623(KST)의 새 r19 관리자 요청은 11:57:08.089에 취소 오류로 반환됐고 원시 QPC 경과는 122461.0574ms였다. 중간에 session2의 consent.exe를 관측했으나 실제 승인창 표시·취소 주체/이유는 미확정이다. ready·수집 폴더·측정 원문이 없고 Test 앱·probe·WPR은 시작하지 않았다. 만료된 요청을 재사용하거나 오류 문구를 사용자 조작의 증거로 해석하지 않는다.
 
@@ -164,7 +164,21 @@ native provider를 direct 판독의 classic TaskGuid와 명시적으로 대응�
 
 전체 원시 스택·수명을 다시 읽고 선정 QPC를 가리키는 10,455스택을 모든 같은 QPC 후보와 대조했다. 주소 배열 일치는 기존 라이브러리 연결과의 일관성일 뿐 독립 귀속이 아니다. 대상 thread/process는 각각 DCStop 한 건뿐이므로 양 수명 경계는 여전히 미검증이다. 독립 연결 0·전체 버전 의미 미검증·StackRef/키 표본 부재·변환 경고·기존 taint와 r15 긴 High 비재현을 유지한다. 입력 해시는 모두 불변이며 새 ETW/UI 측정이나 심볼 해석·시간 합계는 수행하지 않았다.
 
-직전 r19 문서 커밋 `d980f640dea934e92bd36db9f0ceedaa2d55218a`의 build·release가 성공했고 실제 build 로그의 8개 시험 묶음 합계는 1,634 통과다. release는 기존 v0.442.0 태그 때문에 제품 시험/publish를 건너뛰었으며 공개 릴리스는 바뀌지 않았다. 이번 기록은 조사·도구·복원 상태이며 제품 동작·버전·웹 제품 설명·릴리스 노트에 영향이 없다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원·CI 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
+r19 판독기 문서 커밋 `d980f640dea934e92bd36db9f0ceedaa2d55218a`의 당시 build·release가 성공했고 실제 build 로그의 8개 시험 묶음 합계는 1,634 통과다. release는 기존 v0.442.0 태그 때문에 제품 시험/publish를 건너뛰었으며 공개 릴리스는 바뀌지 않았다. 이 판독기 기록은 조사·도구·복원 상태이며 제품 동작·버전·웹 제품 설명·릴리스 노트에 영향이 없다. [다음 행동](../../HANDOVER.md)과 [원문·고정 도구·복원·CI 근거](../../history/evidence-index.md#a439-interaction-current)를 따른다.
+
+#### r21 자동 저장과 실제 ETL 포괄
+
+r21은 `d687a310f70d150a71579d9fb9c4acd42ffb4825`의 별도 Test 단계에서 고유 label/config를 사용했다. r19와 label/config 경로를 정규화한 15개 계측 소스 해시가 같고, 준비 빌드 1회·경고/오류 0·독립 준비 검토 차단 0을 확인했다. 관리자 ready 뒤 Test 100%·최대화·보이는 Archive에서 시작했다. F10이 probe 시작과 함께 context menu도 표시해 go 전에 Escape로 닫고 캡처했다. go 전 제어 파일 작업도 있으므로 전체 회차를 정밀 유휴로 부르지 않는다. go 뒤 저장 확인까지 담당자의 입력·캡처·UIA·빌드·근거 파일 작업은 없었으며 wrapper의 수집·종료 기록 자체와 구분한다. 첫 전환·재방문 비용은 범위 밖이다.
+
+실제 probe는 원시 QPC `10537567334732–10538317352088`/10MHz의 **75,001.7356ms**였고 `deadline-stop-75s`로 저장됐다. 타이머의 단일 delivered tick·현재 세션 일치·정지/구독 해제 성공과 오류 필드 null, Freeze 뒤 순수 메타데이터 직렬화를 확인했다. Fired는 명목 Deadline보다 **437tick(0.0437ms) 앞섰다**. 명목 시각은 timer.Start 전에 계산되므로 이를 정확한 75초 전달이나 강제 시간 상한으로 바꾸지 않는다. arm→Start 반환→probe 시작→fire→Freeze→disarm→후경계의 실제 정수 순서는 성립했다. 예외 경로·다른 부하의 timer 전달을 모두 검증한 결과는 아니다.
+
+High/Normal은 각각 670개 완료, Low는 669개 완료와 종료 시 미완료 한 개였다. 각 우선순위의 pending 중 송신 생략은 8회이며 버퍼 손실이나 완료 지연으로 세지 않는다. worker 678개·Rendering 2,366개를 보존했고 worker/dispatcher/Rendering/operation/interaction/detail/flow 손실·잘못된 스레드 기록은 0, worker 오류는 null이었다. High 670개 중 100ms 초과는 **7개·최대 241.0543ms**이며 각 긴 표본의 프로세스 GC 정지는 0이다. 전체 회차 GC 정지 21.764ms와 구분한다. 모든 긴 High의 송신·수신은 시작 후 0.102–19.752초 범위이며, context menu/Escape·캡처·제어 작업을 그 원인으로 단정하지 않는다. operation·interaction·detail/flow는 0이므로 이름 붙인 전환 비용으로도 귀속하지 않는다.
+
+별도 WPR 안정 구간은 QPC `10537838639445–10538138919187`의 **30,027.9742ms**였다. 완전히 포함된 High 271개는 100ms 초과 0·최대 3.7434ms다. 기존 고정 판독기로 전체 ETL 2,280,815이벤트를 읽고 QPC clock 1·10MHz·알려진 손실 0·decoded 순서 역전 0과 안정 구간 전체 포괄을 확인했다. 실제 ETL 포괄은 `10537835385891–10538369160965`이며 **긴 High 7개 모두 그 시작 전으로 교집합은 0**이다. 안정 구간뿐 아니라 ETL에 완전히 포함된 High 435개에도 긴 표본은 없었다. 따라서 이 ETL의 스택으로 그 일곱 지연을 설명할 수 없으며 비재현은 해결 판정이 아니다.
+
+실측 중 별도 live PID 관측은 보존하지 못했다. 원문 UI native TID2264에 대해 명시적인 PID0 탐색 읽기에서 DCStop의 PID20048을 회수한 뒤 그 PID로 별도 정식 읽기를 수행했다. 대상 thread DCStop 한 건과 `KOTU.exe` process DCStop 한 건은 ID 연결 근거지만 수명 양 경계를 닫지 못한다. 탐색용 PID0을 검증 대상이나 유효한 timeline으로 쓰지 않는다. r21 판독기의 `TimelineTainted=false`는 해당 시계·손실·순서·ID·같은 QPC 검사 범위에 한정된다. 이전 r15의 상충·taint·변환 경고, raw7/네이티브 규약/TraceEvent 표시명과 실제 DLL/태그 차이의 한계는 그대로다. 독립 스택 귀속·전체 버전 의미·실행/대기 인과를 새로 입증하지 않았다. 입력 ETL은 읽기 잠금과 전후 해시가 일치했다.
+
+양 경계는 native client 2560×1463·DPI192, XamlRoot 1280×731.5/raster 2, Root 2560×1463/상대 배율 0.5·Test 100%가 같았다. 트리는 조상까지 가시·131항목·자식 78개·캐시 0.25/인덱스 0–77·가시 0–62로 같고 순회 오류·한도 도달은 없었다. 경계의 일치는 중간 불변이나 캡처 픽셀과 native/XAML 단위의 동일성 증명이 아니다. 정상 종료 후 측정 DLL/PDB 네 파일을 보존하고 정확한 15파일 CheckOnly→Restore와 정상 Test publish 1회·경고/오류 0, 674소스·34글꼴/라이선스·정상 진입점/배포 식별·진단 코드/PDB 문서 부재·PE/PDB GUID를 검증했다. Test 원본 28키는 정확히 복원됐고 공식 43키·오류 로그 부재는 유지됐다. 정상 출력 UI는 새로 실행하지 않았으며 기존 공식 설치·보호 자료는 불변이다. 수치·타이머 순서·포괄 대조는 `etw-geometry-r21-analysis.json`, 수집·준비·복원 경로는 [공유 근거](../../history/evidence-index.md#a439-interaction-current), 바뀐 다음 측정 조건은 [HANDOVER](../../HANDOVER.md)를 따른다.
 
 <a id="a446"></a>
 ### A446 KOTU Fit 조사와 주 글꼴 복원 판단
