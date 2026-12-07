@@ -18,6 +18,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     public event Action<EditorPanelShortcut>? EditorPanelShortcutRequested;
     public event Action? EditorEscapeRequested;
     private VirtualEditorPane? _virtualEditor;
+    private VirtualEditorPane? _nativeInitialTextDeferredFor;
     private bool _virtualCloseInProgress;
     private bool _virtualSaveBarrierInProgress;
     private bool _viewTransitionInProgress;
@@ -37,97 +38,134 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     private bool VirtualEditorGate => !KOTU.Core.Integration.DistributionPolicy.IsStandalone &&
         Environment.GetEnvironmentVariable("KOTU_NATIVE_TEXT_EDITOR") != "1";
 
-    private async void TryOpenVirtualEditor()
+    // 본문 소유권을 먼저 세우고, 외부 이벤트 구독과 비동기 로드는 나중에 시작한다.
+    // ApplyLoadedText의 baseline·dirty·검색은 준비 단계부터 이 버퍼를 읽는다.
+    private VirtualEditorPane? PrepareVirtualEditor(string text, bool deferNativeText)
     {
-        if (!VirtualEditorGate || _contentReleased || _nativeRecovery || _renderMode || _htmlMode ||
-            _capped || _truncated || _virtualEditor is not null || (_path is null && !_untitled)) return;
+        VirtualEditorPane? creatingPane = null;
+        try
+        {
+            var pane = creatingPane = new VirtualEditorPane(text);
+            long selectionGeneration = 0;
+            _virtualEditor = pane;
+            _nativeInitialTextDeferredFor = deferNativeText ? pane : null;
+            pane.Changed += changes =>
+            {
+                if (!ReferenceEquals(pane, _virtualEditor)) return;
+                _textRevision++;
+                _textSnapshot = null;
+                QueueTextSearch();
+                // 델타는 원본 좌표 내림차순이므로 기존 변경 폭 병합을 그대로 재사용한다.
+                foreach (var change in changes) MergeEdit(change.Offset, change.Length, change.Text.Length);
+                UpdateChangedText();
+                if (pane.Buffer.Length != _documentSession.BaselineText.Length)
+                { _dirtyTimer?.Stop(); SetDirty(true); }
+                else { DirtyTimer.Stop(); DirtyTimer.Start(); }
+            };
+            pane.StateChanged += () =>
+            {
+                if (!ReferenceEquals(pane, _virtualEditor)) return;
+                if (selectionGeneration != pane.SelectionGeneration)
+                {
+                    selectionGeneration = pane.SelectionGeneration;
+                    _searchSelectionRequests.Cancel();
+                }
+                var wasComposing = _editorComposing;
+                _editorComposing = pane.Buffer.IsComposing;
+                if (wasComposing != _editorComposing)
+                {
+                    if (_editorComposing) { InvalidateTextSearch(); UpdateSearchPresentation(); }
+                    else QueueTextSearch();
+                }
+                UpdateTextPosition();
+                SynchronizeSearchSelection();
+            };
+            pane.PanelShortcutRequested += request =>
+            {
+                if (ReferenceEquals(pane, _virtualEditor) && !_contentReleased && IsLoaded &&
+                    IsActiveEditorAvailable && pane.OwnsPanelShortcutFocus)
+                    EditorPanelShortcutRequested?.Invoke(request);
+            };
+            pane.FullscreenShortcutRequested += request =>
+            {
+                bool Current() => ReferenceEquals(pane, _virtualEditor) && !_contentReleased && IsLoaded &&
+                    IsActiveEditorAvailable && !_viewTransitionInProgress && !_virtualCloseInProgress &&
+                    !_virtualSaveBarrierInProgress && pane.OwnsPanelShortcutFocus;
+                if (Current()) EditorFullscreenShortcutRequested?.Invoke(request.WithLifetime(Current));
+            };
+            pane.Shortcut += key => { if (ReferenceEquals(pane, _virtualEditor)) OnVirtualShortcut(key); };
+            pane.ActionFailed += reason => { if (ReferenceEquals(pane, _virtualEditor)) _ = ShowMessageAsync("Could not edit text", reason); };
+            pane.Failed += reason =>
+            {
+                if (!ReferenceEquals(pane, _virtualEditor)) return;
+                HandleVirtualFailure(pane);
+            };
+            pane.ZoomRequested += steps => { if (ReferenceEquals(pane, _virtualEditor)) RequestVirtualZoom(steps); };
+            return pane;
+        }
+        catch (Exception)
+        {
+            // 아직 표시·로드하지 않은 준비 실패는 원래 네이티브 대입으로 돌아간다.
+            if (creatingPane is not null && ReferenceEquals(creatingPane, _virtualEditor)) CloseVirtualEditor();
+            else creatingPane?.Close();
+            _nativeRecovery = true;
+            return null;
+        }
+    }
+
+    private async void TryOpenVirtualEditor(VirtualEditorPane? preparedPane = null, int? preparedSequence = null)
+    {
         var seq = _openSeq;
-        var pane = new VirtualEditorPane(NormalizeNewlines(EditorText));
-        long selectionGeneration = 0;
-        _virtualEditor = pane;
+        if (preparedSequence is { } expectedSequence && seq != expectedSequence) return;
+        VirtualEditorPane? pane;
+        if (preparedPane is null)
+        {
+            if (!VirtualEditorGate || _contentReleased || _nativeRecovery || _renderMode || _htmlMode ||
+                _capped || _truncated || _virtualEditor is not null || (_path is null && !_untitled)) return;
+            pane = PrepareVirtualEditor(NormalizeNewlines(EditorText), deferNativeText: false);
+            if (pane is null) return;
+        }
+        else
+        {
+            // ContentOpened 콜백이 콘텐츠를 교체·해제했으면 예전 준비본을 시작하지 않는다.
+            if (_contentReleased || seq != preparedSequence || !ReferenceEquals(preparedPane, _virtualEditor)) return;
+            pane = preparedPane;
+        }
         _editorFocusPending = false;
         _readyFocusRequested = !_viewMode;
         _readyFocusOrigin = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
-        pane.Changed += changes =>
+        bool ok;
+        try
         {
-            if (!ReferenceEquals(pane, _virtualEditor)) return;
-            _textRevision++;
-            _textSnapshot = null;
-            QueueTextSearch();
-            // 델타는 원본 좌표 내림차순이므로 기존 변경 폭 병합을 그대로 재사용한다.
-            foreach (var change in changes) MergeEdit(change.Offset, change.Length, change.Text.Length);
-            UpdateChangedText();
-            if (pane.Buffer.Length != _documentSession.BaselineText.Length)
-            { _dirtyTimer?.Stop(); SetDirty(true); }
-            else { DirtyTimer.Stop(); DirtyTimer.Start(); }
-        };
-        pane.StateChanged += () =>
+            SubscribeVirtualAppearance();
+            if (!ReferenceEquals(pane, _virtualEditor) || pane.IsFailed) return;
+            object visual;
+            try { visual = GetVirtualVisualOptions(); }
+            catch (Exception ex) { FailVirtualAppearance(ex); return; }
+            RootGrid.Children.Insert(0, pane);
+            if (_contentReleased || seq != _openSeq || !ReferenceEquals(pane, _virtualEditor)) return;
+            EditorBox.Visibility = Visibility.Collapsed;
+            _decor.Suspend();
+            UpdateSearchAvailability();
+            UpdateEditorActions();
+            ok = await pane.LoadAsync(EditorBox.IsReadOnly, visual);
+        }
+        catch (Exception ex)
         {
-            if (!ReferenceEquals(pane, _virtualEditor)) return;
-            if (selectionGeneration != pane.SelectionGeneration)
-            {
-                selectionGeneration = pane.SelectionGeneration;
-                _searchSelectionRequests.Cancel();
-            }
-            var wasComposing = _editorComposing;
-            _editorComposing = pane.Buffer.IsComposing;
-            if (wasComposing != _editorComposing)
-            {
-                if (_editorComposing) { InvalidateTextSearch(); UpdateSearchPresentation(); }
-                else QueueTextSearch();
-            }
-            UpdateTextPosition();
-            SynchronizeSearchSelection();
-        };
-        pane.PanelShortcutRequested += request =>
-        {
-            if (ReferenceEquals(pane, _virtualEditor) && !_contentReleased && IsLoaded &&
-                IsActiveEditorAvailable && pane.OwnsPanelShortcutFocus)
-                EditorPanelShortcutRequested?.Invoke(request);
-        };
-        pane.FullscreenShortcutRequested += request =>
-        {
-            bool Current() => ReferenceEquals(pane, _virtualEditor) && !_contentReleased && IsLoaded &&
-                IsActiveEditorAvailable && !_viewTransitionInProgress && !_virtualCloseInProgress &&
-                !_virtualSaveBarrierInProgress && pane.OwnsPanelShortcutFocus;
-            if (Current()) EditorFullscreenShortcutRequested?.Invoke(request.WithLifetime(Current));
-        };
-        pane.Shortcut += key => { if (ReferenceEquals(pane, _virtualEditor)) OnVirtualShortcut(key); };
-        pane.ActionFailed += reason => { if (ReferenceEquals(pane, _virtualEditor)) _ = ShowMessageAsync("Could not edit text", reason); };
-        pane.Failed += reason =>
-        {
-            if (!ReferenceEquals(pane, _virtualEditor)) return;
-            HandleVirtualFailure(pane);
-        };
-        pane.ZoomRequested += steps => { if (ReferenceEquals(pane, _virtualEditor)) RequestVirtualZoom(steps); };
-        SubscribeVirtualAppearance();
-        if (!ReferenceEquals(pane, _virtualEditor) || pane.IsFailed) return;
-        object visual;
-        try { visual = GetVirtualVisualOptions(); }
-        catch (Exception ex) { FailVirtualAppearance(ex); return; }
-        RootGrid.Children.Insert(0, pane);
-        EditorBox.Visibility = Visibility.Collapsed;
-        _decor.Suspend();
-        UpdateSearchAvailability();
-        UpdateEditorActions();
-        var ok = await pane.LoadAsync(EditorBox.IsReadOnly, visual);
+            if (!_contentReleased && seq == _openSeq && ReferenceEquals(pane, _virtualEditor))
+                pane.MarkFailed("The editor could not be initialized. " + ex.Message);
+            return;
+        }
         if (seq != _openSeq || !ReferenceEquals(pane, _virtualEditor)) { pane.Close(); return; }
         if (ok)
         {
+            _nativeInitialTextDeferredFor = null;
             RefreshActiveEditorSurface();
             QueueTextSearch();
             CompleteReadyFocus();
             return;
         }
-        if (pane.HasAcceptedEdits || pane.HasActivated) return;
-        CloseVirtualEditor();
-        EditorBox.Visibility = _renderMode || _htmlMode ? Visibility.Collapsed : Visibility.Visible;
-        _decor.Resume();
-        _decor.Invalidate();
-        UpdateSearchAvailability();
-        UpdateDecorToggles();
-        UpdateViewToggle();
-        CompleteReadyFocus();
+        ReturnToNativeAfterInitialFailure(pane);
     }
 
     private void OnVirtualShortcut(string key)
@@ -245,10 +283,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         if (!ReferenceEquals(pane, _virtualEditor) || _contentReleased) return;
         if (!pane.HasAcceptedEdits && !pane.HasActivated)
         {
-            CloseVirtualEditor();
-            _nativeRecovery = true;
-            RefreshActiveEditorSurface();
-            CompleteReadyFocus();
+            ReturnToNativeAfterInitialFailure(pane);
             return;
         }
         SetDirty(true);
@@ -267,6 +302,37 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             _recoverEditorButton.Click += OnRecoverEditorClick;
             RootGrid.Children.Add(_recoverEditorButton);
         }
+    }
+
+    private void ReturnToNativeAfterInitialFailure(VirtualEditorPane pane)
+    {
+        if (!ReferenceEquals(pane, _virtualEditor) || _contentReleased || pane.HasAcceptedEdits || pane.HasActivated) return;
+        var seq = _openSeq;
+        var deferredText = ReferenceEquals(pane, _nativeInitialTextDeferredFor) ? pane.Buffer.Text : null;
+        var stamp = _documentSession.DiskStamp;
+        CloseVirtualEditor();
+        if (_contentReleased || seq != _openSeq || _virtualEditor is not null) return;
+        _nativeRecovery = true;
+        if (deferredText is not null)
+        {
+            // 초기화 전에만 허용한다. 활성화 이후의 실패는 명시적 복구와 기존 baseline을 유지한다.
+            _loadingText = true;
+            try { SetEditorText(deferredText); }
+            finally { _loadingText = false; }
+            if (_contentReleased || seq != _openSeq || _virtualEditor is not null) return;
+            _textSnapshot = null;
+            _documentSession.Reset(NormalizeNewlines(EditorText, _performance?.Data), stamp);
+            _dirtyTimer?.Stop();
+            SetDirty(false);
+            if (_contentReleased || seq != _openSeq || _virtualEditor is not null) return;
+            SearchDocumentReady();
+        }
+        // 원래 네이티브에서 시작한 문서는 본문을 재대입하지 않아 그 Undo 기록을 보존한다.
+        if (_contentReleased || seq != _openSeq || _virtualEditor is not null) return;
+        RefreshActiveEditorSurface();
+        _decor.Invalidate();
+        UpdateTextPosition();
+        CompleteReadyFocus();
     }
 
     private async void OnRecoverEditorClick(object sender, RoutedEventArgs args)
@@ -350,6 +416,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     private void CloseVirtualEditor()
     {
+        _nativeInitialTextDeferredFor = null;
         if (_virtualEditor is not { } pane) return;
         _searchSelectionRequests.Cancel();
         UnsubscribeVirtualAppearance();

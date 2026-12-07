@@ -1156,13 +1156,14 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
     /// <summary>
     /// 읽기 결과를 에디터에 반영하는 종착점 — A177 이전 OpenPath의 후반부 그대로다(순서 계약:
-    /// 상태 세팅 → Text 대입 → 기준 텍스트 수립 → 더티 해제 → 표시 전환 → 장식 무효화 →
+    /// 상태 세팅 → 편집 본문 소유권 수립 → 기준 텍스트 수립 → 더티 해제 → 표시 전환 → 장식 무효화 →
     /// 렌더 축 판정(A190 — 마크다운이면 기본 렌더 뷰로 재전환) → ContentOpened → 트레이).
     /// 소용량은 읽기 완료 즉시, 대용량(A177)은 로딩 표시 프레임이
     /// 제출된 뒤에 이 메서드로 들어온다 — 두 경로의 차이는 진입 시점뿐이다.
     /// </summary>
     private void ApplyLoadedText(string path, LoadedText loaded)
     {
+        var seq = _openSeq;
         CloseVirtualEditor();
         _nativeRecovery = false;
         HidePdf(); // PDF → 텍스트 전환 (A16)
@@ -1189,24 +1190,42 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
                 : DigitCount(CountLines(loaded.Text)) + 1;
         UpdateEditorPadding();
 
-        _loadingText = true; // 프로그램적 설정 — dirty 아님
-        // A343 ⓐ: 잘린 HTML은 빈 문자열 대입(무대입 아님 — 옛 파일 잔상 금지). _documentSession.BaselineText도
-        // 이 빈 값 기준으로 서고 SetDirty(false)가 뒤따르므로 더티는 항상 false다. 저장은
-        // 3중으로 막힌다: ① UpdateEditorReadOnly의 잘림 축(영구 IsReadOnly — 입력 자체가 불가)
-        // ② SaveAsync 첫 가드의 _truncated 조기 반환(무동작) ③ 더티 없음(HasUnsavedChanges false).
-        SetEditorText(truncatedHtml ? string.Empty : loaded.Text);
-        _loadingText = false;
-        _textSnapshot = null; // 같은 값 대입으로 TextChanging이 없어도 새 문서의 기준은 다시 읽는다.
-        // A113 ⓒ: 더티 판정 기준은 "TextBox가 실제로 보유한 텍스트"의 정규화본이다 — 로드 문자열
-        // 대신 셋 직후 값을 쓰는 이유는, TextBox가 줄바꿈('\r') 외에 무언가를 더 손봐도 열자마자
-        // 더티가 되는 오탐이 없게 하기 위함(undo 원복 판정의 기준점과도 일치한다).
-        // 이 접근이 스냅샷을 새로 띄워 첫 장식 렌더(A115)까지 같은 복사본을 쓴다(A142 ①ⓑ).
-        _documentSession.Reset(NormalizeNewlines(EditorText, _performance?.Data), new DocumentStamp(loaded.WriteTimeUtc, loaded.Length));
+        // A447: 실측한 printable ASCII/LF 문서만 네이티브 선행 대입을 생략한다.
+        // 렌더 기본 문서와 미검수 문자·배포 모드는 기존 TextBox 정규화 계약을 유지한다.
+        VirtualEditorPane? preparedPane = null;
+        if (VirtualEditorGate && !_contentReleased && !_capped && !_truncated &&
+            !IsMarkdownPath(path) && !IsHtmlPath(path) && InitialEditorText.IsPrintableAsciiWithLf(loaded.Text))
+            preparedPane = PrepareVirtualEditor(loaded.Text, deferNativeText: true);
+
+        if (preparedPane is null)
+        {
+            _loadingText = true; // 프로그램적 설정 — dirty 아님
+            // A343 ⓐ: 잘린 HTML은 빈 문자열 대입(무대입 아님 — 옛 파일 잔상 금지). _documentSession.BaselineText도
+            // 이 빈 값 기준으로 서고 SetDirty(false)가 뒤따르므로 더티는 항상 false다. 저장은
+            // 3중으로 막힌다: ① UpdateEditorReadOnly의 잘림 축(영구 IsReadOnly — 입력 자체가 불가)
+            // ② SaveAsync 첫 가드의 _truncated 조기 반환(무동작) ③ 더티 없음(HasUnsavedChanges false).
+            try { SetEditorText(truncatedHtml ? string.Empty : loaded.Text); }
+            finally { _loadingText = false; }
+            _textSnapshot = null; // 같은 값 대입으로 TextChanging이 없어도 새 문서의 기준은 다시 읽는다.
+            // A113 ⓒ: 더티 판정 기준은 "TextBox가 실제로 보유한 텍스트"의 정규화본이다 — 로드 문자열
+            // 대신 셋 직후 값을 쓰는 이유는, TextBox가 줄바꿈('\r') 외에 무언가를 더 손봐도 열자마자
+            // 더티가 되는 오탐이 없게 하기 위함(undo 원복 판정의 기준점과도 일치한다).
+            // 이 접근이 스냅샷을 새로 띄워 첫 장식 렌더(A115)까지 같은 복사본을 쓴다(A142 ①ⓑ).
+            _documentSession.Reset(NormalizeNewlines(EditorText, _performance?.Data), new DocumentStamp(loaded.WriteTimeUtc, loaded.Length));
+        }
+        else
+        {
+            EditorBox.Visibility = Visibility.Collapsed;
+            _textSnapshot = null;
+            _documentSession.Reset(preparedPane.Buffer.Text, new DocumentStamp(loaded.WriteTimeUtc, loaded.Length));
+            _decor.Suspend();
+        }
         _dirtyTimer?.Stop(); // 이전 파일의 보류 중 판정이 새 파일 상태를 건드리지 않게
         UpdateEditorReadOnly(); // A224 단일 산출 지점 — 잘림(_truncated)이면 영구 잠금(잘린 채 저장 방지)
         SetDirty(false);
+        if (_contentReleased || seq != _openSeq || (preparedPane is not null && !ReferenceEquals(preparedPane, _virtualEditor))) return;
 
-        EditorBox.Visibility = Visibility.Visible;
+        EditorBox.Visibility = preparedPane is null ? Visibility.Visible : Visibility.Collapsed;
         _decor.Invalidate(); // A115: 새 문서·표시 전환이 레이아웃에 반영된 뒤 장식을 다시 그린다
         UpdateDecorToggles(); // A215→A265: 편집 모드 진입 — 표시 토글 활성
         PlaceholderText.Visibility = Visibility.Collapsed;
@@ -1245,9 +1264,11 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
         SearchDocumentReady();
         ContentOpened?.Invoke(path); // 셸 동기화 — A22: 셸이 드라이브 줄을 내린다
+        if (_contentReleased || seq != _openSeq || (preparedPane is not null && !ReferenceEquals(preparedPane, _virtualEditor))) return;
         TrayStatusChanged?.Invoke(); // A54→A138: 트레이 = "1/1"(텍스트는 페이지 개념 없음)
+        if (_contentReleased || seq != _openSeq || (preparedPane is not null && !ReferenceEquals(preparedPane, _virtualEditor))) return;
         _performance?.Applied();
-        TryOpenVirtualEditor();
+        TryOpenVirtualEditor(preparedPane, seq);
     }
 
     // A256(2026-08-27): 하단 바 Open 버튼(A223)과 그 클릭 핸들러(FileOpenPicker) ·
