@@ -6,6 +6,28 @@ v0.412.0/f0344ec로 2026-10-31 11:55:39 KST에 정식 배포했다. 약100만 �
 
 설치형·Portable의 일반 텍스트 편집 표면을 기존 WebView2 안의 로컬 Monaco Editor로 연결한다. Standalone, 기존 상한/잘림 정책, 초기화 실패 시의 기존 편집기 대체 경로는 유지한다. PDF와 원본 레이아웃을 렌더하는 기능은 이 변경의 대상이 아니다. 기존 A401 장식·검색 개선 이력은 `visual-line-search-A401.md`를 참조한다.
 
+## 초기 열기 비용 검토 — A447
+
+2026-12-07 사용자가 파일의 줄 수·물리적 크기에 따라 증가하는 열기 단계를 검토하도록 제안했다. v0.442.0 제품과 동일한 열기 소스를 정독하고 기존 p04 계측을 대조했다. 아래는 작업량과 조건의 분석이며, 크기를 바꿔 얻은 성능 곡선이나 20초 제보의 원인 확정이 아니다. 제품 코드는 바꾸지 않았다.
+
+B는 읽은 바이트 수, N은 디코딩된 UTF16 길이, L은 논리 줄 수다. 파일 크기가 같아도 인코딩·줄바꿈·최대 줄 길이에 따라 N·L과 배치 작업량이 달라진다. 선형 순회가 있다는 사실만으로 실제 시간이 정확히 비례한다고 판단하지 않는다.
+
+| 열기 단계 | 크기에 따라 늘어나는 작업과 실행 위치 |
+| --- | --- |
+| 파일 읽기·인코딩 변환 | [ReadTextSmart](../../../src/KOTU.Module.Document/DocumentView.xaml.cs)는 워커에서 최대 4MiB를 읽고 디코딩한다. BOM 없는 UTF-8 해석이 실패하면 CP949로 다시 해석한다. 읽기는 B, 변환은 B·N에 영향을 받는다. |
+| 저장 원형 보존 검사 | 바이트 상한에 걸리지 않으면 줄바꿈 정규화·복원, 재인코딩, 원본 바이트 비교를 수행한다. 전체 길이 규모의 처리가 여러 번 발생할 수 있으며 UTF16 상한 적용보다 먼저 실행된다. LF 전용 정규화는 새 문자열 없이 검사 후 반환하지만 검사 자체는 남는다. |
+| 기존 편집기에 본문 대입 | 일반 편집 가능 경로에서는 ApplyLoadedText에서 줄 수를 세고 UI 스레드의 TextBox에 전체 본문을 넣은 뒤 실제 보유 문자열을 읽어 저장 기준을 만든다. [새 편집기 경로](../../../src/KOTU.Module.Document/DocumentView.VirtualEditor.cs)에서도 이 단계를 먼저 거친다. CountLines는 N을 순회하고, 네이티브 대입·배치는 문자 구성·줄 길이·폭에도 영향을 받을 수 있어 정확 차수와 시간은 실측 대상이다. |
+| 관리 버퍼 구성 | [VirtualDocumentBuffer](../../../src/KOTU.DocumentModel/VirtualDocumentBuffer.cs)는 정규화, StringBuilder 복사, 전체 LF 계수를 수행한다. N에 따른 순회·메모리 비용이 있고, DocumentSession.Reset 자체는 문자열 참조를 보관한다. |
+| 호스트↔브라우저 본문 전달 | [VirtualEditorPane](../../../src/KOTU.Module.Document/VirtualEditorPane.cs)는 전체 본문을 JSON으로 보내며 [브라우저](../../../src/KOTU.Module.Document/EditorSource/editor.js)는 초기 모델의 전체 본문을 돌려준다. 직렬화·파싱·문자열 생성·일치 대조가 있고, 응답 JSON이 1Mi UTF16을 넘으면 프레임 분할·재조립도 수행한다. JSON 길이는 개행·따옴표·문자 이스케이프에 따라 달라진다. |
+| 새 편집기 모델·줄바꿈 배치 | Monaco 0.52.2의 모델은 줄 색인을 만들고, wordWrap가 켜진 viewModelLines의 _constructLines는 전체 L개 줄의 배치 정보를 구성한다. 기본 simple 줄바꿈 계산은 각 줄의 문자를 순회한다. 글꼴·줄바꿈 폭 등 관련 설정이 바뀌면 재구성한다. [초기 시각 설정](../../../src/KOTU.Module.Document/EditorSource/visual.js)은 생성 뒤 updateOptions·layout을 호출하므로 조건에 따른 추가 배치가 후보지만, 실제 재계산 횟수·비용은 아직 세지 않았다. |
+| 조건부 부가 조회 | 정보 패널의 [DocumentQuickInfo](../../../src/KOTU.Module.Document/DocumentQuickInfo.cs)는 [SavedTextStatistics](../../../src/KOTU.DocumentModel/SavedTextStatistics.cs)로 최대 4MiB를 별도 읽고 해석·계수할 수 있다. 패널·캐시·선택 상태에 따른 워커 작업이며 본문 준비가 항상 이를 기다린다는 뜻은 아니다. |
+
+화면 안의 DOM만 그리는 것과 전체 문서의 초기 줄 배치를 생략하는 것은 다르다. 반면 자체 가이드·줄 번호·문단 기호는 가시 범위와 600개 제한이 있고, 빈 검색어로는 전문 검색을 제출하지 않는다. 이들을 무조건 전체 L개를 그리는 비용으로 세지 않는다. Monaco 기본 줄바꿈은 simple이지만 접근성 지원이 enabled이면 advanced로 바뀌는 조건도 있어 다음 실측에서 활성 값을 구분한다.
+
+읽기 상한 4MiB와 편집 상한 1,048,576 UTF16을 넘으면 잘림·읽기 전용·네이티브 대체 경로로 분기한다. 따라서 파일을 계속 키울 때 같은 경로의 시간이 계속 선형 증가한다고 볼 수 없다. WebView2 시작·로컬 편집기 페이지 준비는 본문 전달 전에 수행되는 별도 준비 비용이다.
+
+우선 분리할 후보는 **Monaco 전에 수행하는 네이티브 전체 대입**, **초기 모델과 표시 설정의 전체 줄 배치**, **전체 본문의 양방향 JSON 전달·검증**이다. 같은 문자 구성에서 N을 고정하고 L을 바꾸는 비교와 L을 고정하고 N을 바꾸는 비교를 구분하며, 최대 줄 길이·폭·인코딩·분기·프로세스 준비 상태를 함께 기록한다. 단일 p04 구간을 크기 비례의 실측 근거로 일반화하거나, 저장·Undo·원형 보존·대체 경로 검사를 비용만 보고 제거하지 않는다. 검토한 고정 Monaco 소스 경로·기존 구간 계산은 로컬 checkpoint의 SourceCostReview에 있으며 [조사 상태와 원시 근거](../../history/evidence-index.md#a447-text-open)를 따른다.
+
 ## 2026-11-14 후속 — 원격 환경에서 편집 정확성 검수
 
 사용자가 우선순위 2번을 선택했다. v0.426.0 제품 코드와 같은 현재 master에서 일반 self-contained win-x64 검수본을 고정 경로 `artifacts/native-review/app/KOTU.exe`에 게시하고 실제 Windows 화면에서 조작했다. Standalone은 Monaco를 사용하지 않으므로 이번에는 일반 배포 정책으로 검수했다. 합성 파일만 사용했으며 제품 코드 수정은 없었다.
