@@ -24,7 +24,7 @@ public static class BrowseInfo
             new("Type", type),
             new("Created", Date(entry.Created)),
             new("Modified", Date(entry.Modified)),
-            new("Size", entry.IsFolder ? "Not calculated automatically" : entry.Size < 0 ? "Unavailable" :
+            new("Size", entry.IsFolder ? "Not calculated in this panel" : entry.Size < 0 ? "Unavailable" :
                 $"{entry.Size:N0} bytes ({ExplorerListing.FormatSize(entry.Size)})"),
             new("Attributes", known ? entry.Attributes.ToString() : "Unknown"),
             new("Availability", cloud ? "Online-only / recall required" : !known ? "Unknown" : "Local (attributes confirmed)"),

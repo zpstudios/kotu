@@ -85,8 +85,26 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
 
     public bool IsFolder => Entry.IsFolder;
 
-    // A417 list columns are projections of the existing scan snapshot, never extra metadata I/O.
-    public string ListSize => IsFolder ? "" : ExplorerListing.FormatSize(Entry.Size);
+    // 파일은 기존 스캔 값, 폴더는 가시행의 백그라운드 계산 결과만 투영한다.
+    private ExplorerFolderSize? _folderSize;
+    private bool _folderSizeCalculating;
+    public string ListSize => IsFolder
+        ? _folderSizeCalculating ? "Calculating…" : _folderSize is { } size ? ExplorerFolderSizeText.Size(size) : ""
+        : ExplorerListing.FormatSize(Entry.Size);
+    public string ListSizeTooltip => !_listColumns.SizeVisible || !IsFolder ? "" : _folderSizeCalculating
+        ? "Calculating the size of files in this folder and its subfolders."
+        : _folderSize is { } size ? ExplorerFolderSizeText.Tooltip(size) : "";
+    public string ListSummaryTooltip => string.Join("\n\n", new[] { ListSizeTooltip, ListDetailsTooltip }
+        .Where(value => value.Length > 0));
+
+    internal void SetFolderSize(ExplorerFolderSize? value, bool calculating = false)
+    {
+        if (_folderSize == value && _folderSizeCalculating == calculating) return;
+        _folderSize = value;
+        _folderSizeCalculating = calculating;
+        foreach (var name in new[] { nameof(ListSize), nameof(ListSizeTooltip), nameof(ListSummary), nameof(ListSummaryTooltip) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
     public string ListType => IsFolder ? "Folder" : System.IO.Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
     public string ListModified => Entry.Modified.ToString("yyyy-MM-dd HH:mm");
     public string ListCreated => Entry.Created.ToString("yyyy-MM-dd HH:mm");
@@ -110,7 +128,7 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     {
         if (_listDetails == value) return;
         _listDetails = value;
-        foreach (var name in new[] { nameof(ListDetails), nameof(ListDetailsTooltip), nameof(ListSummary) })
+        foreach (var name in new[] { nameof(ListDetails), nameof(ListDetailsTooltip), nameof(ListSummary), nameof(ListSummaryTooltip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
     public int ListNameSpan => _narrowList ? 6 : 1;
@@ -138,7 +156,7 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
             nameof(ListNameSpan), nameof(ListSizeWidth), nameof(ListTypeWidth), nameof(ListModifiedWidth),
             nameof(ListCreatedWidth), nameof(ListRowHeight), nameof(ListSizeVisibility), nameof(ListTypeVisibility),
             nameof(ListCreatedVisibility), nameof(ListModifiedVisibility), nameof(ListDetailsWidth),
-            nameof(ListDetailsVisibility), nameof(ListDetailsTooltip) })
+            nameof(ListDetailsVisibility), nameof(ListDetailsTooltip), nameof(ListSizeTooltip), nameof(ListSummaryTooltip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 

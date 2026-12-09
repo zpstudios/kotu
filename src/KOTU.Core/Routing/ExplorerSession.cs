@@ -25,6 +25,7 @@ public sealed partial class ExplorerSession
 
     public int MetadataGeneration { get; private set; }
     public ExplorerDetailsCache Details { get; } = new();
+    public ExplorerFolderSizeService FolderSizes { get; } = new();
     public BrowseCheckSummary CheckSummary => new(_checkedPaths.Count, CheckedPathsInView().Count);
 
     public string CurrentFolder { get; private set; } = string.Empty;
@@ -161,6 +162,7 @@ public sealed partial class ExplorerSession
     /// <summary>Begin navigation at the original early check-clear boundary, before UI teardown.</summary>
     public bool BeginNavigation(string folder)
     {
+        FolderSizes.Invalidate();
         var changed = !string.Equals(folder, CurrentFolder, StringComparison.OrdinalIgnoreCase);
         var normalized = ExplorerFolderPreferences.Normalize(folder);
         var preferencesChanged = changed && (normalized is null ||
@@ -183,6 +185,7 @@ public sealed partial class ExplorerSession
     /// <summary>A failed same-folder scan keeps the query and checks for a later recovery.</summary>
     public void ClearFailedScan()
     {
+        FolderSizes.Invalidate();
         ++MetadataGeneration;
         Entries = [];
         _nameView.ClearEntries();
@@ -191,6 +194,8 @@ public sealed partial class ExplorerSession
 
     public void AcceptScan(IReadOnlyList<ExplorerListing.Entry> entries)
     {
+        // 비재귀 감시로 깊은 하위 변경은 알 수 없다. 실제 재탐색은 항상 용량 스냅샷을 갱신한다.
+        FolderSizes.Invalidate();
         ++MetadataGeneration;
         var incoming = entries.ToDictionary(entry => entry.Path, StringComparer.OrdinalIgnoreCase);
         var changed = Entries.Where(old => !incoming.TryGetValue(old.Path, out var next) || !ExplorerReuse.SameState(old, next))
@@ -206,6 +211,7 @@ public sealed partial class ExplorerSession
     public void InvalidateDetailsForRefresh(string? folder)
     {
         if (_disposed || !IsDisplayingFolder(folder)) return;
+        FolderSizes.Invalidate();
         Details.Invalidate(Entries.Select(entry => entry.Path));
     }
 

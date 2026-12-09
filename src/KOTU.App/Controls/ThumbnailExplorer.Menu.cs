@@ -11,7 +11,7 @@ public sealed partial class ThumbnailExplorer
     private long _menuGeneration;
     private bool _menuCommandPending;
     private const string StaleMenuNotice = "The folder view or selection changed. Open the menu again";
-    private enum MenuCommand { Open, OpenNew, Shell, CopyPath, Cut, Copy, Paste, Rename, Delete, Details }
+    private enum MenuCommand { Open, OpenNew, Shell, CopyPath, Cut, Copy, Paste, Rename, Delete, Details, Largest }
     private sealed record MenuIntent(ExplorerMenuTarget Target, SelectorItem Row, ExplorerEntryVm Vm,
         ListViewBase Surface, int ShowSequence);
 
@@ -49,6 +49,7 @@ public sealed partial class ThumbnailExplorer
         if (target.Clicked.IsFolder)
         {
             Separator();
+            Add("Largest items…", "\uE9D2", MenuCommand.Largest, ColumnSession is not null);
             Add("Show details", "\uE946", MenuCommand.Details);
         }
         Separator();
@@ -141,6 +142,9 @@ public sealed partial class ThumbnailExplorer
                     ActiveItems.SelectedItems.Clear();
                     ActiveItems.SelectedItem = intent.Vm;
                     ShowDetailsRequested?.Invoke(); // selection event plus the same S1/S4 info-panel route
+                    break;
+                case MenuCommand.Largest:
+                    await ShowLargestItemsAsync(intent);
                     break;
             }
         }

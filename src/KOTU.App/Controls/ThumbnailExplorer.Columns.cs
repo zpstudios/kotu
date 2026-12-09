@@ -118,6 +118,7 @@ public sealed partial class ThumbnailExplorer
     private void ApplyColumnGeometry()
     {
         if (!_columnLayout.DetailsVisible) CancelDetailsRequests();
+        if (!_columnLayout.SizeVisible) CancelFolderSizeRequests();
         _columnWidths = _columnLayout.Measure(_columnRowWidth);
         QueueDetails();
         foreach (var vm in _vms) vm.SetListColumns(_narrowList, _columnLayout, _columnWidths);

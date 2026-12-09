@@ -13,7 +13,7 @@
 | 완료·인계 때 문서 정리 | [공용 절차와 검사 계약](development/maintenance-notes.md#document-lifecycle) |
 | 검수 결과·진단 근거 | [검수 자료](verification/) · [썸네일 충돌 로그 채취 시점](verification/thumbnail-crash-trace-A352.md) |
 | 과거 작업의 결정과 당시 한계 | [공유 근거 색인](history/evidence-index.md) · [과거 자료](history/) · [과거 인수인계 절별 색인](history/handover-index-through-2026-11-17.md) |
-| 버전별 변경 설명 | 배포 도구는 저장소 docs 디렉터리에서 버전별 변경 설명을 읽는다. [v0.442.1 변경 설명](RELEASE-v0.442.1.md) |
+| 버전별 변경 설명 | 배포 도구는 저장소 docs 디렉터리에서 버전별 변경 설명을 읽는다. [v0.442.2 변경 설명](RELEASE-v0.442.2.md) |
 
 소스·CI에서 경로를 참조하는 일부 설계 문서는 기존 위치에 있다. [재생목록](A11-playlist-design.md), [패널 키 검수](A135-audit.md), [탐색기 동작표](A94-matrix.md), [녹화 엔진 빌드와 동작](RECORDING.md)이 해당한다. `gen_test_audio.py`와 `gen_test_clip.py`는 제품 샘플 미디어 생성기다. `assets/kotu-brand-sheet.png`는 브랜드 이미지 생성에 쓰는 원본이다.
 

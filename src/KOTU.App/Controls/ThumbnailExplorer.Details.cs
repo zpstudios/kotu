@@ -78,6 +78,7 @@ public sealed partial class ThumbnailExplorer
 
     private void QueueDetails()
     {
+        QueueFolderSizes();
         if (_detailsQueued) return;
         _detailsQueued = true;
         // CCC/레이아웃/속성 콜백에서는 I/O와 VM 통지를 하지 않는다.

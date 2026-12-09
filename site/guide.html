@@ -263,7 +263,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        app language. The editor has no font-family selector. Editor text and Markdown code no longer use
        a fixed-width font, so character alignment and wrapping can differ. Icons and formatting supplied
        by a document, such as a PDF or HWP file, keep their own appearance.</p>
-    <span class="asof">AS OF v0.442.0</span>
+    <span class="asof">AS OF v0.442.2</span>
   </div>
 </section>
 
@@ -1055,6 +1055,15 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
       <!-- ================= 5. FILE BROWSER ================= -->
       <section id="browser">
         <h2><span class="num">5</span>The built-in file browser</h2>
+        <p>Right-click a folder and choose <strong>Largest items…</strong> to see its ten largest immediate
+           files and folders together. Each folder includes the files beneath it. The central <strong>List</strong>
+           view also calculates folder totals in <strong>Size</strong>, including the summary in a narrow list.
+           Hide Size in <strong>Columns</strong> to stop automatic calculation for that list.</p>
+        <p>These sizes add file lengths, including hidden files and all file types, even when the browser filters
+           them out. They can differ from space physically occupied on disk. Links, cloud-only items and unreadable
+           contents are skipped; partial or unavailable results are marked. An empty folder shows <strong>0 B</strong>.
+           Results describe the calculation time: use <strong>Refresh</strong> to recalculate after changes inside
+           subfolders. Closing the ranking window cancels its request.</p>
         <p>In the centre <strong>List</strong> view, choose <strong>Columns → Details</strong> to show extra
            file information. It is off by default; <strong>Restore default layout</strong> turns it off
            again. Row height, selection, checks and scroll position stay the same. In a narrow list the

@@ -661,7 +661,9 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// </summary>
     public void ShowEntries(string folder, IReadOnlyList<ExplorerListing.Entry> entries)
     {
+        CancelLargestItems();
         CancelDetailsRequests();
+        CancelFolderSizeRequests();
         _detailsEntries.Clear();
         CancelBackgroundFocus();
         ++_surfaceFocusRevision;
@@ -739,7 +741,9 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// </summary>
     public void ShowLoading(string folder)
     {
+        CancelLargestItems();
         CancelDetailsRequests();
+        CancelFolderSizeRequests();
         _detailsEntries.Clear();
         CancelBackgroundFocus();
         SyncSortTools();

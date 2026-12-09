@@ -34,6 +34,7 @@ public sealed partial class ThumbnailExplorer
     {
         InitializeBackgroundFocusSettlement();
         InitializeDetails();
+        InitializeFolderSizes();
         DetailList.Tag = HotkeySupport.PassThroughTag;
         DetailList.PreviewKeyDown += OnParentTilePreviewKeyDown;
         DetailList.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnGridKeyDown), true);
@@ -84,6 +85,7 @@ public sealed partial class ThumbnailExplorer
         }
         CancelBackgroundFocus();
         CancelDetailsRequests();
+        CancelFolderSizeRequests();
         CancelColumnDrag();
         CommitUserAnchor();
         var previous = CaptureDisplaySelection(true);
@@ -117,6 +119,7 @@ public sealed partial class ThumbnailExplorer
         if (args.InRecycleQueue)
         {
             CancelDetailsRequests(item);
+            CancelFolderSizeRequests(item);
             if (item.ContentTemplateRoot is Grid root) ExplorerRenameBox.ForceFinish(ContentHostOf(root));
             item.AllowDrop = false;
             return;

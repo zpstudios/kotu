@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.0.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.2.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -752,6 +752,17 @@ Entering or leaving full screen keeps the panel arrangement ([1.1](#11-screen-mo
 ---
 
 ## 5. The built-in file browser
+
+Right-click a folder and choose **Largest items…** to see its ten largest immediate files and
+folders together. Each folder includes the files beneath it. The central **List** view also
+calculates folder totals in **Size**, including the summary in a narrow list. Hide Size in
+**Columns** to stop automatic calculation for that list.
+
+These sizes add file lengths, including hidden files and all file types, even when the browser
+filters them out. They can differ from space physically occupied on disk. Links, cloud-only
+items and unreadable contents are skipped; partial or unavailable results are marked. An empty
+folder shows **0 B**. Results describe the calculation time: use **Refresh** to recalculate after
+changes inside subfolders. Closing the ranking window cancels its request.
 
 In the centre **List** view, choose **Columns → Details** to show extra file information. It is off
 by default; **Restore default layout** turns it off again. The column keeps the existing row

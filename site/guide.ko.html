@@ -262,7 +262,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        편집기에는 글꼴 종류 선택기가 없습니다. 편집 본문과 Markdown 코드는 고정폭 글꼴을 사용하지
        않으므로 글자 정렬과 줄바꿈이 달라질 수 있습니다. 아이콘과 PDF·HWP 등 문서 자체가 가진 서식은
        원래 모양을 유지합니다.</p>
-    <span class="asof">기준 버전 v0.442.0</span>
+    <span class="asof">기준 버전 v0.442.2</span>
   </div>
 </section>
 
@@ -1023,6 +1023,14 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
       <!-- ================= 5. FILE BROWSER ================= -->
       <section id="browser">
         <h2><span class="num">5</span>내장 파일 브라우저</h2>
+        <p>폴더를 우클릭하고 <strong>Largest items…</strong>를 선택하면 바로 아래 파일과 폴더를 함께 비교해
+           큰 항목 10개를 보여 줍니다. 각 폴더는 그 아래 파일 전체를 합산합니다. 중앙 <strong>List</strong>의
+           <strong>Size</strong>에도 폴더 합계를 계산하며 좁은 목록에서는 요약 줄에 표시합니다.
+           <strong>Columns</strong>에서 Size를 숨기면 그 목록의 자동 계산을 멈춥니다.</p>
+        <p>크기는 파일 길이를 합한 값으로, 목록 필터에 가려진 숨김 파일과 모든 형식을 포함합니다. 디스크에서
+           실제로 점유하는 공간과는 다를 수 있습니다. 링크·온라인 전용 항목·읽을 수 없는 내용은 건너뛰고
+           부분 결과나 조회 불가를 표시합니다. 빈 폴더는 <strong>0 B</strong>입니다. 결과는 계산 시점의 값이므로
+           하위 폴더 안이 바뀌면 <strong>Refresh</strong>로 다시 계산하세요. 순위 창을 닫으면 해당 계산 요청을 취소합니다.</p>
         <p>가운데 <strong>List</strong> 보기에서 <strong>Columns → Details</strong>를 켜면 추가 파일 정보를
            표시합니다. 기본은 꺼짐이며, <strong>Restore default layout</strong>으로 다시 끌 수 있습니다.
            기존 행 높이·선택·체크·스크롤 위치를 유지합니다. 좁은 목록에서는 기존 요약 줄에 값을 넣고

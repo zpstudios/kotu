@@ -82,7 +82,7 @@ public sealed class BrowseInfoTests
         var entry = Entry(true, (FileAttributes)attributes) with { Size = 0 };
         var rows = BrowseInfo.BuildVerified(entry, _ => throw new Exception("No attribute IO"),
             _ => throw new Exception("No child/content IO"), BrowseInfo.BasicRows);
-        Assert.Equal("Not calculated automatically", rows.Single(r => r.Label == "Size").Value);
+        Assert.Equal("Not calculated in this panel", rows.Single(r => r.Label == "Size").Value);
         Assert.DoesNotContain(rows, r => r.Label is "Files" or "Items");
     }
 

@@ -380,6 +380,7 @@ public sealed partial class ExplorerSession : IDisposable
         _watchProbe.Dispose();
         _services?.Dispose();
         Details.Dispose();
+        FolderSizes.Dispose();
         Updated = null;
         NavigationStarted = null;
         ViewChanged = null;
