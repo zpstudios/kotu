@@ -7,7 +7,7 @@
 <a id="a450-ui-scale"></a>
 ### A450 앱 배율과 시작 메뉴
 
-`artifacts/a450-ui-scale/checkpoint.json`은 12월 10일 사용자 원문·첨부 출처와 원본 해시를 연결한다. 같은 폴더의 `user-display-200.png`·`user-start-menu-200.png`는 전달받은 두 원본의 보존 사본이며 독립 재현 화면이 아니다. [A408의 과거 배율 관측](../features/shell/original-icon-A408.md)은 팝업 크기가 본문 변환을 따르지 않았다는 참고 근거다. 현재 원인·회귀 여부는 [A450 조사](../REQUIREMENTS.md#a450)에 남기며 A442 과거 위치·DPI 원인을 해결한 것으로 해석하지 않는다.
+`artifacts/a450-ui-scale/checkpoint.json`은 12월 10일 사용자 원문·첨부 출처와 원본 해시를 연결한다. 같은 폴더의 `user-display-200.png`·`user-start-menu-200.png`는 전달받은 두 원본의 보존 사본이며 독립 재현 화면이 아니다. [A408의 과거 배율 관측](../features/shell/original-icon-A408.md)은 팝업 크기가 본문 변환을 따르지 않았다는 참고 근거다. 후속 `baseline-100/150/200-body/menu/combo*.png`와 같은 이름의 JSON은 별도 Test의 실제 비교다. Windows 100%를 유지한 최대화 창에서 본문·하단 바와 배율 ComboBox 팝업은 선택 배율에 따라 커지지만 StartFlyout는 같은 크기로 남았다. `baseline-200-hardware-menu*`에서도 확대된 주기 버튼에 비해 MenuFlyout가 작았다. `checkpoint.json`은 Test 정상 종료·설정 두 키 변경 기록·28키 원문 복원과 공식 43키 불변을 보존한다. 적용 경로·회귀 여부는 [A450 조사](../REQUIREMENTS.md#a450)에 남기며 A442 과거 위치·DPI 원인을 해결한 것으로 해석하지 않는다.
 
 <a id="a448-folder-sizes"></a>
 ### A448·A449 폴더 용량
