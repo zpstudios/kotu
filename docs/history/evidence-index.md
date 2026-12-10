@@ -4,12 +4,17 @@
 
 ## 고정 원문
 
+<a id="a450-ui-scale"></a>
+### A450 앱 배율과 시작 메뉴
+
+`artifacts/a450-ui-scale/checkpoint.json`은 12월 10일 사용자 원문·첨부 출처와 원본 해시를 연결한다. 같은 폴더의 `user-display-200.png`·`user-start-menu-200.png`는 전달받은 두 원본의 보존 사본이며 독립 재현 화면이 아니다. [A408의 과거 배율 관측](../features/shell/original-icon-A408.md)은 팝업 크기가 본문 변환을 따르지 않았다는 참고 근거다. 현재 원인·회귀 여부는 [A450 조사](../REQUIREMENTS.md#a450)에 남기며 A442 과거 위치·DPI 원인을 해결한 것으로 해석하지 않는다.
+
 <a id="a448-folder-sizes"></a>
 ### A448·A449 폴더 용량
 
 작업 사본의 `artifacts/a448-folder-sizes/checkpoint.json`에서 합성 데이터·변경 전 화면·구현·독립 검토·버전 판단을 회수한다. `test-summary.json`은 1,668시험, `source-inputs.json`·`app-build.json`·`standalone-build.json`은 입력과 두 로컬 빌드의 근거다. 기존 `PostChangeUi`는 하드웨어 첫 화면 뒤 인계를 위해 종료한 과거 기록이다. `ui-validation.json`·`post-*.png`·`post-top10-tree.txt`가 후속 S1/S4 합계·혼합 순위·부분/빈 폴더·긴 이름·열/보기/스크롤·체크 유지·Refresh·닫기 관측이다. 깊은 시험 파일을 4 KB 늘려 Refresh 전 243.6 KB 유지, 후 247.6 KB를 확인하고 원본 해시 복원·재갱신으로 243.6 KB에 복귀했다. 12,000파일의 Calculating 화면은 관측했지만 Escape 순간의 진행 여부·취소 완료 시각은 계측하지 않았고, 실제 ACL·클라우드도 UI 검수로 주장하지 않는다. `post-ui-restoration.json`은 순위 창 열린 상태의 정상 종료·프로세스/창 부재, Test 설정 변경 기록과 28키 원문 해시 복원·당시 공식 43키 불변을 담는다. 로컬 네이티브 재사용과 공식 전체 네이티브 CI는 구분한다. [검수 상태](../DEVICE-CHECKS.md#a448)와 [계약](../features/explorer/folder-size-A448-A449.md)을 따른다.
 
-`official-ci.json`·`official-build-evidence.json`·`official-release-evidence.json`은 제품 `401b0583c9cae97d67e7ebdb1a643a824a9f6086`의 build `48305634273`·release `48305634094` 성공과 각각 1,668시험·전체 native·Standalone 검증을 연결한다. 관리 코드 경고/오류는 0이며 native 경고는 각각 2건으로 개별 과거 경고와의 동일성은 주장하지 않는다. `official-release/verification.json`·`tag-ref.json`·`tag-commit.json`·`full-content-manifest.json`은 태그/latest/본문/8자산/피드, Full·Delta·Setup 다운로드 해시와 Full 1,188파일의 근거다. Portable·Standalone 자산은 메타데이터 대조 범위다. `backup-coverage.json`·`pre-install-v0.442.2.json`은 새 보호본과 설치 직전 재대조, `official-setup-installation.json`은 공식 Setup 성공이다. `installed-release-verification.json`은 공개 Full 1,188파일·두 helper 대응 경로, 43키 중 확인 시각만 변경·저장 기하 유지·시작 오류 로그 부재를 확인했다. 이 파일의 fresh-start 판정은 설치 후 최초 프로세스이며 정상 종료 후 두 번째 시작의 근거가 아니다. `official-install-ui.json`은 PID4148·창 목록 확인 뒤 GetCursorPos 접근 거부와 재선택 후 CreateForMonitor 오류, 화면 연결 복구 요청을 보존한다. 실제 화면 확인·정상 종료/재시작은 아직 남아 있다.
+`official-ci.json`·`official-build-evidence.json`·`official-release-evidence.json`은 제품 `401b0583c9cae97d67e7ebdb1a643a824a9f6086`의 build `48305634273`·release `48305634094` 성공과 각각 1,668시험·전체 native·Standalone 검증을 연결한다. 관리 코드 경고/오류는 0이며 native 경고는 각각 2건으로 개별 과거 경고와의 동일성은 주장하지 않는다. `official-release/verification.json`·`tag-ref.json`·`tag-commit.json`·`full-content-manifest.json`은 태그/latest/본문/8자산/피드, Full·Delta·Setup 다운로드 해시와 Full 1,188파일의 근거다. Portable·Standalone 자산은 메타데이터 대조 범위다. `backup-coverage.json`·`pre-install-v0.442.2.json`은 새 보호본과 설치 직전 재대조, `official-setup-installation.json`은 공식 Setup 성공이다. `installed-release-verification.json`은 공개 Full 1,188파일·두 helper 대응 경로, 43키 중 확인 시각만 변경·저장 기하 유지·시작 오류 로그 부재를 확인했다. 이 파일의 fresh-start 판정은 설치 후 최초 프로세스이며 정상 종료 후 두 번째 시작의 근거가 아니다. `official-install-ui.json`은 PID4148·창 목록 확인 뒤 GetCursorPos 접근 거부와 재선택 후 CreateForMonitor 오류, 화면 연결 복구 요청을 보존한다. 실제 화면 확인·정상 종료/재시작은 아직 남아 있다. 12월 10일 사용자가 화면 연결 복구를 알린 뒤 `resume-handoff.json`에서 공식 PID4148·설치 검증 당시 43키 값 유지와 UI 재관측/조작 전 인계 경계를 확인했다.
 
 | 회수할 내용 | 위치 |
 |---|---|
