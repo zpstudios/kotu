@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.2.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.3.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -979,7 +979,8 @@ Under **Display**. *System default* follows the Windows display scaling for this
 list marks which entry that currently is. Picking a fixed value — 100% to 350% — overrides Windows
 for KOTU only, and nothing else on the desktop changes.
 
-A change takes effect in every open KOTU window immediately; there is nothing to restart. If the
+A change takes effect in every open KOTU window immediately, including the Start menu and in-app
+popup menus; there is nothing to restart. If the
 Windows scaling on your monitor is a value the list does not offer, a note under the list says so.
 
 This list is the only way to change the scale — there is no keyboard shortcut for it. `Ctrl`+`+` /

@@ -18,4 +18,23 @@ public static class UiScale
     public static event Action? Changed;
 
     public static void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>본문과 별도 팝업이 같은 물리 배율을 사용한다. 시스템 기본은 보정하지 않는다.</summary>
+    public static double RelativeFactor(int percent, double rasterizationScale)
+    {
+        if (percent <= 0) return 1.0;
+        if (!double.IsFinite(rasterizationScale) || rasterizationScale <= 0) rasterizationScale = 1.0;
+        return Math.Clamp(percent / 100.0 / rasterizationScale, 0.25, 4.0);
+    }
+
+    /// <summary>
+    /// Keep a native control's actual extent physical while its existing template
+    /// root is arranged logically and rendered at the selected scale.
+    /// </summary>
+    public static (double Leading, double Trailing) TemplateAxisMargins(
+        double physicalExtent, double leading, double trailing, double factor)
+    {
+        var ink = Math.Max(0, physicalExtent / factor - leading - trailing);
+        return (leading * factor, trailing * factor + ink * (factor - 1));
+    }
 }

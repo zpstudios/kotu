@@ -495,7 +495,8 @@ public sealed partial class MainWindow : Window
 
         var percent = _settings.Get(UiScale.SettingKey, 0);
         var system = RootLayout.XamlRoot?.RasterizationScale ?? 1.0;
-        _uiScaleFactor = percent <= 0 ? 1.0 : Math.Clamp(percent / 100.0 / system, 0.25, 4.0);
+        _uiScaleFactor = UiScale.RelativeFactor(percent, system);
+        if (RootLayout.XamlRoot is { } root) PopupScale.SetRootFactor(root, _uiScaleFactor);
         LayoutUiScale();
     }
 

@@ -248,7 +248,7 @@
                                  이 값은 **사용자 지시로 유지**한다(눈으로 맞춘 값이라 산식으로 밀지 않는다).
                                  ⚠️ **실기기에서 눈으로 보고 미세 조정하는 단일 지점**이다 —
                                  더 붙이려면 숫자를 키우고(예: -8), 겹치면 줄인다. 다른 곳은 손대지 말 것. -->
-                            <Style TargetType="FlyoutPresenter">
+                            <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource KotuScaledFlyoutPresenterStyle}">
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="Margin" Value="0,0,0,-6" />
                             </Style>

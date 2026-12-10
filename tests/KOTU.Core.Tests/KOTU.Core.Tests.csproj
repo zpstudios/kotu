@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\KOTU.Core\KOTU.Core.csproj" />
     <Compile Include="..\..\src\Shared\ToolbarIconGeometry.cs" Link="ToolbarIconGeometry.cs" />
+    <Compile Include="..\..\src\KOTU.App\UiScale.cs" Link="UiScale.cs" />
     <Compile Include="..\..\src\KOTU.Module.Record\RecordingOutput.cs" Link="RecordingOutput.cs" />
     <Compile Include="..\..\src\KOTU.Module.Record\RecordingFolderSettings.cs" Link="RecordingFolderSettings.cs" />
     <Compile Include="..\..\src\KOTU.Module.Record\RecordingFolderCoordinator.cs" Link="RecordingFolderCoordinator.cs" />
