@@ -25,7 +25,7 @@
 <a id="image-cloud"></a>
 ## 이미지·클라우드·탐색기
 
-<a id="a448"></a><a id="a449"></a>A448·A449 후보는 전체 1,668시험·일반/Standalone 빌드·독립 검토와 S1/S4 화면 검수를 통과했다. 좁은 요약·넓은 Size, 혼합 Top 10·합계·부분/0 B·긴 이름, 열 숨김/복원·스크롤 재사용·Preview·체크 보존·탐색·Refresh·Escape/Close·순위 창 열린 상태의 정상 종료를 확인했다. Calculating 화면은 관측했으나 닫는 순간의 워커 진행/취소 완료는 계측하지 않았으며 실제 ACL·클라우드 제외와 함께 자동시험·정적 근거와 구분한다. Test 28키 원문 복원·공식 43키 불변이다. v0.442.2 공식 배포·새 보호 백업·Setup 설치·1,188파일 대조는 완료했다. 공식 캡처 오류로 화면 연결 복구 후 정상 종료·재시작·최종 대조가 남아 있다. [계약](features/explorer/folder-size-A448-A449.md) · [근거](history/evidence-index.md#a448-folder-sizes).
+<a id="a448"></a><a id="a449"></a>A448·A449는 전체 1,668시험·일반/Standalone 빌드·독립 검토와 S1/S4 화면 검수를 통과했다. 좁은 요약·넓은 Size, 혼합 Top 10·합계·부분/0 B·긴 이름, 열 숨김/복원·스크롤 재사용·Preview·체크 보존·탐색·Refresh·Escape/Close·순위 창 열린 상태의 정상 종료를 확인했다. Calculating 화면은 관측했으나 닫는 순간의 워커 진행/취소 완료는 계측하지 않았으며 실제 ACL·클라우드 제외와 함께 자동시험·정적 근거와 구분한다. Test 28키 원문 복원·당시 공식 43키 불변을 확인했다. v0.442.2 공식 배포·새 보호 백업·Setup 설치, 연결 복구 후 실제 화면·정상 종료·두 번째 실행과 1,188파일 대조를 마쳤다. 정상 종료의 창 크기·위치 네 값 저장을 보존했으며 재시작 후에는 확인 시각만 바뀌고 오류 로그는 없었다. [계약](features/explorer/folder-size-A448-A449.md) · [근거](history/evidence-index.md#a448-folder-sizes).
 
 <a id="a444"></a>A444 전체 체크 해제의 선택 검수와 공식 배포·설치를 완료했다. [완료 결과](history/requirements-completed-index.md#a444)와 [관측 범위·근거](history/evidence-index.md)를 따른다.
 
