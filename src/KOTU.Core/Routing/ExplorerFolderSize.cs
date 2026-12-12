@@ -19,7 +19,7 @@ public sealed record ExplorerSizeIssues(long AccessDenied = 0, long Missing = 0,
 
 /// <summary>
 /// 파일 Length 합계의 계산 시점 스냅샷. 물리 할당 크기나 현재 시점의 확정 하한이 아니다.
-/// Complete도 수집 중 파일 변경을 원자적으로 배제하지 못한다. 새 값은 Refresh/재탐색에서 계산한다.
+/// Complete도 수집 중 파일 변경을 원자적으로 배제하지 못한다. 변경 통지나 Refresh 시 다시 집계한다.
 /// </summary>
 public sealed record ExplorerFolderSize(long Bytes, ExplorerSizeStatus Status, ExplorerSizeIssues Issues,
     DateTimeOffset StartedUtc, DateTimeOffset CompletedUtc);

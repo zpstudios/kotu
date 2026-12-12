@@ -56,6 +56,7 @@ public sealed partial class ExplorerSession : IDisposable
             return;
         }
         _services = services;
+        FolderSizes.AttachDispatcher(services.TryEnqueue);
         _started = true;
         if (CurrentFolder.Length > 0) EnsureWatch(CurrentFolder);
     }

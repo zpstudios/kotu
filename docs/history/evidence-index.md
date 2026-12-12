@@ -4,6 +4,13 @@
 
 ## 고정 원문
 
+<a id="a451-folder-cache"></a>
+### A451 변경된 하위 폴더만 다시 계산
+
+[원요구](requirements-completed-index.md#a451)와 [계산 계약](../features/explorer/folder-size-A448-A449.md)을 따른다. 작업 사본 `artifacts/a451-folder-cache/`의 `checkpoint.json`에 버전 판단과 검수 범위를 기록한다. `measure-live.ps1`과 `before-live.json`은 v0.442.3 검수용 Core에서 합성 폴더 100개·파일 2,400개 중 파일 하나를 늘려도 새로고침 전 합계·1위가 갱신되지 않은 관측이다. 시간은 해당 PC·실행의 참고값이다.
+
+수정 후 같은 구성의 `after-live.json`과 `burst-r02.json`에서 깊은 쓰기·폴더 간 이동·삭제·즉시 갱신·동명 재생성 및 310개 중 100개 변경의 합계·순위를 대조했다. `writer-r01.json`의 연속 쓰기 중 취소를 수정하고 `writer-r02.json`에서 부분 결과와 쓰기 후 최종 합계를 확인했다. `local-build-verification.json`은 두 빌드와 8그룹 1,701시험 근거다. `list-before/after/reverted`와 `rank-before/after` 화면은 S1에서 수동 Refresh 없이 6→14→6 KB, 열린 순위 1위 변경과 다른 행 체크 유지를 보여 준다. 검수 설정 28키 원문 복원과 당시 공식 설정 불변은 `test-restored.json`에서 확인한다.
+
 <a id="a450-ui-scale"></a>
 ### A450 앱 배율과 시작 메뉴
 

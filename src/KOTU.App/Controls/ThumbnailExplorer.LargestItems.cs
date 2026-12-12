@@ -23,6 +23,8 @@ public sealed partial class ThumbnailExplorer
         var visible = false;
         var acquired = false;
         Task? loading = null;
+        var reload = false;
+        Action<Func<string, bool>>? refresh = null;
         _largestItemsCancellation = cancellation;
 
         bool Current() => !token.IsCancellationRequested && ReferenceEquals(session, ColumnSession) &&
@@ -83,15 +85,32 @@ public sealed partial class ThumbnailExplorer
             dialog.Closing += (_, _) => cancellation.Cancel();
             visible = true;
             var showing = dialog.ShowAsync();
+            refresh = affected =>
+            {
+                if (!visible || !Current() || !affected(intent.Vm.Path)) return;
+                if (loading is { IsCompleted: false }) reload = true;
+                else loading = LoadLargestItemsAsync();
+            };
+            session.FolderSizes.SubtreesChanged += refresh;
             loading = LoadLargestItemsAsync();
             await showing;
 
             async Task LoadLargestItemsAsync()
             {
+                do
+                {
+                    reload = false;
+                    await ReadLargestItemsAsync();
+                } while (reload && Current() && visible);
+            }
+
+            async Task ReadLargestItemsAsync()
+            {
                 try
                 {
                     var result = await session.FolderSizes.GetLargestAsync(intent.Vm.Path, cancellation: token);
                     if (!Current() || !visible) return;
+                    rows.Children.Clear();
                     progress.IsActive = false;
                     progress.Visibility = Visibility.Collapsed;
                     status.Text = result.Total.Status switch
@@ -112,6 +131,8 @@ public sealed partial class ThumbnailExplorer
                 catch
                 {
                     if (!Current() || !visible) return;
+                    rows.Children.Clear();
+                    details.Text = string.Empty;
                     progress.IsActive = false;
                     progress.Visibility = Visibility.Collapsed;
                     status.Text = "The folder size is unavailable. Close this window and try Refresh.";
@@ -122,6 +143,7 @@ public sealed partial class ThumbnailExplorer
         finally
         {
             visible = false;
+            if (refresh is not null) session.FolderSizes.SubtreesChanged -= refresh;
             cancellation.Cancel();
             // GetAsync의 소비자 대기는 취소로 즉시 끝난다. 워커나 파일시스템 호출은 기다리지 않는다.
             try { if (loading is not null) await loading; }

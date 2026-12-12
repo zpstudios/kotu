@@ -10,7 +10,11 @@ namespace KOTU.App.Controls;
 public sealed partial class ThumbnailExplorer
 {
     private sealed record FolderSizeRequest(SelectorItem Owner, CancellationTokenSource Cancellation,
-        (int Show, int Scan, int Metadata, long Cache) Stamp);
+        (int Show, int Scan, int Metadata, long Cache) Stamp)
+    {
+        public bool Loading;
+        public bool Reload;
+    }
 
     private readonly Dictionary<ExplorerEntryVm, FolderSizeRequest> _folderSizeRequests = new();
     private readonly HashSet<ExplorerEntryVm> _folderSizesToClear = new();
@@ -24,7 +28,11 @@ public sealed partial class ThumbnailExplorer
         {
             DetachFolderSizeObservers();
             _folderSizeSession = ColumnSession;
-            if (_folderSizeSession is not null) _folderSizeSession.FolderSizes.Changed += OnFolderSizesInvalidated;
+            if (_folderSizeSession is not null)
+            {
+                _folderSizeSession.FolderSizes.Changed += OnFolderSizesInvalidated;
+                _folderSizeSession.FolderSizes.SubtreesChanged += OnFolderSubtreesChanged;
+            }
             for (DependencyObject? node = this; node is not null; node = VisualTreeHelper.GetParent(node))
                 if (node is UIElement element)
                     _folderSizeVisibility.Add((element, element.RegisterPropertyChangedCallback(VisibilityProperty,
@@ -36,7 +44,11 @@ public sealed partial class ThumbnailExplorer
 
     private void DetachFolderSizeObservers()
     {
-        if (_folderSizeSession is not null) _folderSizeSession.FolderSizes.Changed -= OnFolderSizesInvalidated;
+        if (_folderSizeSession is not null)
+        {
+            _folderSizeSession.FolderSizes.Changed -= OnFolderSizesInvalidated;
+            _folderSizeSession.FolderSizes.SubtreesChanged -= OnFolderSubtreesChanged;
+        }
         _folderSizeSession = null;
         foreach (var (element, token) in _folderSizeVisibility)
             element.UnregisterPropertyChangedCallback(VisibilityProperty, token);
@@ -47,6 +59,26 @@ public sealed partial class ThumbnailExplorer
     {
         CancelFolderSizeRequests();
         QueueFolderSizes();
+    }
+
+    private void OnFolderSubtreesChanged(Func<string, bool> affected)
+    {
+        if (_folderSizeSession is not { } session) return;
+        foreach (var (vm, request) in _folderSizeRequests.ToArray())
+        {
+            if (!affected(vm.Path) || request.Cancellation.IsCancellationRequested) continue;
+            var token = request.Cancellation.Token;
+            if (!FolderSizeRequestCurrent(vm, request, session, token))
+            {
+                if (_folderSizeRequests.TryGetValue(vm, out var current) && ReferenceEquals(request, current))
+                    CancelFolderSizeRequests(request.Owner);
+                continue;
+            }
+            // 워커 완료와 UI 복귀 사이에 온 통지도 한 번만 이어서 처리한다.
+            // 새 결과가 올 때까지 계산 시점이 표시된 이전 합계를 유지한다.
+            if (request.Loading) request.Reload = true;
+            else _ = LoadFolderSizeAsync(vm, request, session, token);
+        }
     }
 
     private bool FolderSizesActive => _columnLayout.SizeVisible && ColumnSession is not null &&
@@ -128,6 +160,21 @@ public sealed partial class ThumbnailExplorer
         IsFolderSizeRowVisible(request.Owner, viewport);
 
     private async Task LoadFolderSizeAsync(ExplorerEntryVm vm, FolderSizeRequest request,
+        ExplorerSession session, CancellationToken cancellation)
+    {
+        request.Loading = true;
+        try
+        {
+            do
+            {
+                request.Reload = false;
+                await ReadFolderSizeAsync(vm, request, session, cancellation);
+            } while (request.Reload && FolderSizeRequestCurrent(vm, request, session, cancellation));
+        }
+        finally { request.Loading = false; }
+    }
+
+    private async Task ReadFolderSizeAsync(ExplorerEntryVm vm, FolderSizeRequest request,
         ExplorerSession session, CancellationToken cancellation)
     {
         try

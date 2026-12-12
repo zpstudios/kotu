@@ -341,6 +341,335 @@ public class ExplorerFolderSizeTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public async Task Deep_write_reuses_siblings_and_direct_files_across_refresh_and_ranking()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var branch = files.Folder(files.Root, "changed");
+        var deep = files.Folder(branch, "deep");
+        var changed = files.File(deep, "changed.bin", 7);
+        var beside = files.File(deep, "unchanged.bin", 3);
+        var nearby = files.Folder(branch, "nearby");
+        files.File(nearby, "untouched", 5);
+        var sibling = files.Folder(files.Root, "changed-elsewhere");
+        var stable = files.File(sibling, "large", 70);
+        var direct = files.File(files.Root, "direct", 20);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        Assert.Equal(105, (await sizes.GetAsync(files.Root)).Bytes);
+        files.Nodes[changed].Length = 100;
+        var watch = Assert.Single(watches.All);
+        watch.Signal(changed);
+        watch.Signal(deep);
+        watch.Signal(branch);
+        sizes.Refresh(files.Root);
+        Assert.False(sizes.TryGetCached(files.Root, out _));
+        var ranking = await sizes.GetLargestAsync(files.Root);
+        Assert.Equal(198, ranking.Total.Bytes);
+        Assert.Equal(ExplorerSizeStatus.Complete, ranking.Total.Status);
+        Assert.Equal(new[] { "changed", "changed-elsewhere", "direct" }, ranking.Items.Select(item => item.Name));
+        Assert.Equal(108, ranking.Items[0].Size.Bytes);
+        Assert.Equal(2, files.LengthCount(changed));
+        Assert.Equal(1, files.LengthCount(beside));
+        Assert.Equal(1, files.LengthCount(direct));
+        Assert.Equal(1, files.LengthCount(stable));
+        Assert.Equal(1, files.EnumerationCount(nearby));
+        Assert.Equal(1, files.EnumerationCount(sibling));
+        sizes.Refresh(deep);
+        Assert.Equal(103, (await sizes.GetAsync(deep)).Bytes);
+        Assert.Same(ranking.Total, await sizes.GetAsync(files.Root));
+        Assert.Equal(2, files.EnumerationCount(deep));
+        Assert.Single(watches.All);
+    }
+
+    [Fact]
+    public async Task Add_delete_move_and_same_name_directory_replacement_update_both_totals_and_ranks()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var left = files.Folder(files.Root, "left");
+        var right = files.Folder(files.Root, "right");
+        var stable = files.Folder(files.Root, "stable");
+        files.File(stable, "data", 14);
+        var old = files.File(left, "old", 5);
+        var nested = files.Folder(right, "nested");
+        var inner = files.File(nested, "data", 13);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        Assert.Equal(32, (await sizes.GetAsync(files.Root)).Bytes);
+        var watch = Assert.Single(watches.All);
+        var fresh = files.File(left, "new", 10);
+        watch.Signal(fresh, true);
+        Assert.Equal(42, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.Equal(1, files.LengthCount(old));
+        files.Nodes[left].Children.Remove(old);
+        files.Nodes.Remove(old);
+        var moved = files.File(right, "moved", 5);
+        watch.Signal(old, true);
+        watch.Signal(moved, true);
+        var ranking = await sizes.GetLargestAsync(files.Root);
+        Assert.Equal(new[] { "right", "stable", "left" }, ranking.Items.Select(item => item.Name));
+        Assert.Equal(new long[] { 18, 14, 10 }, ranking.Items.Select(item => item.Size.Bytes));
+        files.Nodes[right].Children.Remove(moved);
+        files.Nodes.Remove(moved);
+        watch.Signal(moved, true);
+        files.Nodes[inner].Length = 1;
+        watch.Signal(right, true);
+        ranking = await sizes.GetLargestAsync(files.Root);
+        Assert.Equal(25, ranking.Total.Bytes);
+        Assert.Equal("right", ranking.Items[^1].Name);
+        Assert.Equal(2, files.LengthCount(inner));
+        Assert.Equal(1, files.EnumerationCount(stable));
+    }
+
+    [Fact]
+    public async Task Wide_directory_retains_sibling_summaries_after_individual_snapshots_are_evicted()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var folders = Enumerable.Range(0, 620).Select(i => files.Folder(files.Root, $"part-{i:D3}")).ToArray();
+        var data = folders.Select(folder => files.File(folder, "file", 1)).ToArray();
+        using var sizes = new ExplorerFolderSizeService(files, capacity: 4, observe: watches.Open);
+        Assert.Equal(620, (await sizes.GetAsync(files.Root)).Bytes);
+        files.Nodes[data[1]].Length = 40;
+        Assert.Single(watches.All).Signal(data[1]);
+        var result = await sizes.GetLargestAsync(files.Root);
+        Assert.Equal(659, result.Total.Bytes);
+        Assert.Equal("part-001", result.Items[0].Name);
+        Assert.Equal(621, folders.Sum(files.EnumerationCount));
+        Assert.Equal(621, data.Sum(files.LengthCount));
+    }
+
+    [Fact]
+    public async Task Many_visible_rows_share_a_watch_and_an_unrelated_write_cannot_restart_a_row()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var rows = Enumerable.Range(0, 80).Select(i => files.Folder(files.Root, $"row-{i:D2}")).ToArray();
+        var data = rows.Select(folder => files.File(folder, "file", 1)).ToArray();
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        sizes.Refresh(files.Root);
+        foreach (var row in rows) Assert.Equal(1, (await sizes.GetAsync(row)).Bytes);
+        sizes.Refresh(files.Root);
+        foreach (var row in rows) Assert.Equal(1, (await sizes.GetAsync(row)).Bytes);
+        var watch = Assert.Single(watches.All);
+        Assert.Equal(files.Root, watch.Root);
+        Assert.Equal(80, data.Sum(files.LengthCount));
+        watch.Signal(data[0]);
+        files.BeforeLength = _ => watch.Signal(data[1]);
+        Assert.Equal(ExplorerSizeStatus.Complete, (await sizes.GetAsync(rows[0])).Status);
+        Assert.Equal(2, files.LengthCount(data[0]));
+        Assert.Equal(1, files.LengthCount(data[1]));
+    }
+
+    [Fact]
+    public async Task Lost_or_unavailable_watch_drops_old_descendants_and_late_callbacks_cannot_poison_replacement()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var folder = files.Folder(files.Root, "folder");
+        var item = files.File(folder, "data", 9);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        Assert.Equal(9, (await sizes.GetAsync(files.Root)).Bytes);
+        var previous = Assert.Single(watches.All);
+        previous.Signal(null, true);
+        files.Nodes[item].Length = 13;
+        Assert.Equal(13, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.True(previous.Disposed);
+        Assert.Equal(2, watches.All.Count);
+        previous.Signal(item);
+        Assert.Equal(13, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.Equal(2, files.LengthCount(item));
+        watches.All[^1].Signal(null, true);
+        watches.Fail = true;
+        files.Nodes[item].Length = 21;
+        Assert.Equal(21, (await sizes.GetAsync(files.Root)).Bytes);
+        files.Nodes[item].Length = 32;
+        sizes.Refresh(files.Root);
+        Assert.Equal(32, (await sizes.GetAsync(files.Root)).Bytes);
+        watches.Fail = false;
+        files.Nodes[item].Length = 48;
+        Assert.Equal(48, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.Equal(5, files.LengthCount(item));
+    }
+
+    [Fact]
+    public async Task Evicted_watch_is_closed_and_revisit_calculates_unobserved_changes()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var folders = Enumerable.Range(0, ExplorerFolderSizeService.MaximumScopes + 1)
+            .Select(i => files.Folder(files.Root, $"part-{i:D3}")).ToArray();
+        var data = folders.Select(folder => files.File(folder, "file", 1)).ToArray();
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        foreach (var folder in folders) await sizes.GetAsync(folder);
+        Assert.True(watches.All[0].Disposed);
+        Assert.Equal(ExplorerFolderSizeService.MaximumScopes, watches.All.Count(watch => !watch.Disposed));
+        files.Nodes[data[0]].Length = 19;
+        Assert.Equal(19, (await sizes.GetAsync(folders[0])).Bytes);
+        Assert.Equal(2, files.LengthCount(data[0]));
+    }
+
+    [Fact]
+    public async Task A_change_during_scan_retries_on_worker_and_partial_branches_are_not_treated_as_clean()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var stable = files.Folder(files.Root, "unaffected");
+        files.File(stable, "data", 1);
+        var first = files.File(files.Root, "first", 2);
+        var last = files.File(files.Root, "last", 3);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        files.BeforeLength = path =>
+        {
+            if (path != last) return;
+            files.BeforeLength = null;
+            files.Nodes[first].Length = 9;
+            Assert.Single(watches.All).Signal(first);
+        };
+        Assert.Equal(13, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.Equal(2, files.LengthCount(first));
+        files.Nodes[last].ReadError = new FileNotFoundException();
+        watches.All[0].Signal(last);
+        var partial = await sizes.GetAsync(files.Root);
+        Assert.Equal(ExplorerSizeStatus.Partial, partial.Status);
+        Assert.Equal(1, partial.Issues.Missing);
+        files.Nodes[last].ReadError = null;
+        Assert.Equal(13, (await sizes.GetAsync(files.Root)).Bytes);
+        Assert.Equal(1, files.EnumerationCount(stable));
+    }
+
+    [Fact]
+    public async Task Owner_dispatch_coalesces_changes_targets_only_the_affected_tree_and_ignores_close()
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var left = files.Folder(files.Root, "item");
+        var file = files.File(left, "data", 7);
+        var right = files.Folder(files.Root, "item-extra");
+        var queue = new ConcurrentQueue<Action>();
+        using var arrived = new SemaphoreSlim(0);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        sizes.AttachDispatcher(action => { queue.Enqueue(action); arrived.Release(); return true; });
+        var notices = 0;
+        sizes.SubtreesChanged += affected =>
+        {
+            ++notices;
+            Assert.True(affected(left));
+            Assert.True(affected(files.Root));
+            Assert.False(affected(right));
+        };
+        await sizes.GetAsync(files.Root);
+        var watch = Assert.Single(watches.All);
+        watch.Signal(file);
+        watch.Signal(file);
+        Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, notices);
+        Assert.True(queue.TryDequeue(out var drain));
+        drain();
+        Assert.Equal(1, notices);
+        Assert.False(sizes.TryGetCached(left, out _));
+        Assert.True(sizes.TryGetCached(right, out _));
+        watch.Signal(file);
+        Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(5)));
+        sizes.Dispose();
+        Assert.True(queue.TryDequeue(out drain));
+        drain();
+        Assert.Equal(1, notices);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Frequent_writes_during_a_slow_scan_finish_the_snapshot_and_defer_one_refresh(bool navigate)
+    {
+        var files = new FakeFiles();
+        var watches = new FakeWatches();
+        var writing = files.File(files.Root, "writing", 1);
+        for (var i = 0; i < 2100; ++i) files.File(files.Root, $"file-{i}", 1);
+        // 직계 파일의 요약 상한 뒤에서 멈춰 재시도도 통지 한 주기를 넘긴다.
+        var tail = files.File(files.Root, "tail", 0);
+        var queue = new ConcurrentQueue<Action>();
+        using var arrived = new SemaphoreSlim(0);
+        using var reading = new SemaphoreSlim(0);
+        using var resume = new AutoResetEvent(false);
+        using var sizes = new ExplorerFolderSizeService(files, observe: watches.Open);
+        sizes.AttachDispatcher(action => { queue.Enqueue(action); arrived.Release(); return true; });
+        var refreshes = 0;
+        sizes.SubtreesChanged += affected => { if (affected(files.Root)) ++refreshes; };
+        files.BeforeLength = path =>
+        {
+            if (path != tail || files.LengthCount(tail) > 2) return;
+            reading.Release();
+            Assert.True(resume.WaitOne(TimeSpan.FromSeconds(10)));
+        };
+        var row = sizes.GetAsync(files.Root);
+        var ranking = sizes.GetLargestAsync(files.Root);
+        for (var pass = 0; pass < 2; ++pass)
+        {
+            Assert.True(await reading.WaitAsync(TimeSpan.FromSeconds(5)));
+            var watch = Assert.Single(watches.All);
+            for (var write = 1; write <= 3; ++write)
+            {
+                files.Nodes[writing].Length = 10 * (pass + 1) + write;
+                watch.Signal(writing);
+                await Task.Delay(110);
+            }
+            Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(queue.TryDequeue(out var drain));
+            drain();
+            Assert.False(row.IsCompleted);
+            Assert.False(ranking.IsCompleted);
+            Assert.Equal(0, refreshes);
+            if (navigate && pass == 1) sizes.Refresh(files.Root);
+            resume.Set();
+        }
+        if (navigate)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => row);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ranking);
+        }
+        else
+        {
+            var partial = await row;
+            Assert.Equal(ExplorerSizeStatus.Partial, partial.Status);
+            Assert.Equal(1, partial.Issues.Changed);
+            Assert.Equal(2113, partial.Bytes);
+            Assert.Same(partial, (await ranking).Total);
+            Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(queue.TryDequeue(out var followUp));
+            followUp();
+            Assert.Equal(1, refreshes);
+        }
+        var latest = await sizes.GetLargestAsync(files.Root);
+        Assert.Equal(ExplorerSizeStatus.Complete, latest.Total.Status);
+        Assert.Equal(2123, latest.Total.Bytes);
+        Assert.Equal(23, latest.Items[0].Size.Bytes);
+        Assert.Equal(3, files.EnumerationCount(files.Root));
+        Assert.False(await arrived.WaitAsync(TimeSpan.FromMilliseconds(450)));
+        Assert.Equal(navigate ? 0 : 1, refreshes);
+    }
+
+    private sealed class FakeWatches
+    {
+        public sealed class Watch(string root, Action<string?, bool> signal) : IDisposable
+        {
+            public readonly string Root = root;
+            public bool Disposed;
+            public void Signal(string? path, bool structural = false) => signal(path, structural);
+            public void Dispose() => Disposed = true;
+        }
+
+        public readonly List<Watch> All = [];
+        public bool Fail;
+        public IDisposable Open(string root, Action<string?, bool> signal)
+        {
+            if (Fail) throw new UnauthorizedAccessException();
+            var watch = new Watch(root, signal);
+            All.Add(watch);
+            return watch;
+        }
+    }
+
     private sealed class FakeFiles : IExplorerSizeFileSystem
     {
         internal sealed class Node(FileAttributes attributes)

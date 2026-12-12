@@ -162,7 +162,7 @@ public sealed partial class ExplorerSession
     /// <summary>Begin navigation at the original early check-clear boundary, before UI teardown.</summary>
     public bool BeginNavigation(string folder)
     {
-        FolderSizes.Invalidate();
+        FolderSizes.Refresh(folder);
         var changed = !string.Equals(folder, CurrentFolder, StringComparison.OrdinalIgnoreCase);
         var normalized = ExplorerFolderPreferences.Normalize(folder);
         var preferencesChanged = changed && (normalized is null ||
@@ -194,8 +194,8 @@ public sealed partial class ExplorerSession
 
     public void AcceptScan(IReadOnlyList<ExplorerListing.Entry> entries)
     {
-        // 비재귀 감시로 깊은 하위 변경은 알 수 없다. 실제 재탐색은 항상 용량 스냅샷을 갱신한다.
-        FolderSizes.Invalidate();
+        // 화면 스냅샷만 갱신한다. 감시가 연속된 가지는 다음 실행에서 재사용한다.
+        FolderSizes.Refresh(CurrentFolder);
         ++MetadataGeneration;
         var incoming = entries.ToDictionary(entry => entry.Path, StringComparer.OrdinalIgnoreCase);
         var changed = Entries.Where(old => !incoming.TryGetValue(old.Path, out var next) || !ExplorerReuse.SameState(old, next))
@@ -211,7 +211,7 @@ public sealed partial class ExplorerSession
     public void InvalidateDetailsForRefresh(string? folder)
     {
         if (_disposed || !IsDisplayingFolder(folder)) return;
-        FolderSizes.Invalidate();
+        FolderSizes.Refresh(CurrentFolder, explicitRefresh: true);
         Details.Invalidate(Entries.Select(entry => entry.Path));
     }
 

@@ -6,9 +6,9 @@ namespace KOTU.Core.Routing;
 /// <summary>
 /// 세션 전용 용량 스냅샷. List와 명시 순위 요청은 같은 작업을 공유한다.
 /// 모든 파일시스템 접근은 전용 BelowNormal 워커에서만 하며, 해제는 그 워커를 기다리지 않는다.
-/// 캐시 256개, 결과마다 직계 자식 10개만 보존한다. 열거 메모리는 트리의 깊이에 비례한다.
+/// 화면 스냅샷과 감시가 연속된 하위 집계를 분리한다. 재탐색은 화면 요청의 수명만 닫는다.
 /// </summary>
-public sealed class ExplorerFolderSizeService : IDisposable
+public sealed partial class ExplorerFolderSizeService : IDisposable
 {
     public const int MaximumItems = 10;
     private sealed record Snapshot(bool IsFolder, ExplorerFolderSize Size, IReadOnlyList<ExplorerSizedItem> Largest);
@@ -19,6 +19,7 @@ public sealed class ExplorerFolderSizeService : IDisposable
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource<Snapshot> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Consumers;
+        public bool NotifyAfterCompletion;
     }
 
     private readonly object _gate = new();
@@ -29,13 +30,18 @@ public sealed class ExplorerFolderSizeService : IDisposable
     private readonly int _capacity;
     private ModuleWorker? _worker;
     private long _revision;
+    private string? _displayFolder;
+    private long _refreshUntil;
     private bool _disposed;
 
-    public ExplorerFolderSizeService(int capacity = 256) : this(new ExplorerSizeFileSystem(), capacity) { }
-    internal ExplorerFolderSizeService(IExplorerSizeFileSystem files, int capacity = 256)
+    public ExplorerFolderSizeService(int capacity = 256) : this(new ExplorerSizeFileSystem(), capacity,
+        ExplorerSizeWatch.Open) { }
+    internal ExplorerFolderSizeService(IExplorerSizeFileSystem files, int capacity = 256,
+        OpenSizeWatch? observe = null)
     {
         _files = files;
         _capacity = Math.Max(1, capacity);
+        _observe = observe;
     }
 
     public long Revision { get { lock (_gate) return _revision; } }
@@ -72,7 +78,8 @@ public sealed class ExplorerFolderSizeService : IDisposable
         lock (_gate)
         {
             if (_disposed || cancellation.IsCancellationRequested) return Task.FromCanceled<Snapshot>(new(true));
-            if (TryCached(path, out var cached)) return Task.FromResult(cached!);
+            // 감시 중인 경로는 UI 알림 병합을 기다리지 않고 워커가 먼저 변경 목록을 적용한다.
+            if (_observe is null && TryCached(path, out var cached)) return Task.FromResult(cached!);
             if (!_pending.TryGetValue(path, out var pending))
             {
                 pending = new(path, _revision);
@@ -123,16 +130,27 @@ public sealed class ExplorerFolderSizeService : IDisposable
                 Put(pending.Path, result!);
                 pending.Completion.TrySetResult(result!);
             }
+            // 요청자가 떠났더라도 같은 폴더를 이미 표시하는 다른 표면이 있을 수 있다.
+            if (pending.NotifyAfterCompletion && !_disposed && pending.Revision == _revision)
+                QueueCompletedNotice(pending.Path);
             pending.Cancellation.Dispose();
         }
     }
 
-    public void Invalidate()
+    public void Invalidate() => Reset(keepBranches: false);
+
+    internal void Refresh(string? folder, bool explicitRefresh = false) =>
+        Reset(keepBranches: true, folder, explicitRefresh);
+
+    private void Reset(bool keepBranches, string? folder = null, bool explicitRefresh = false)
     {
         lock (_gate)
         {
             if (_disposed) return;
             ++_revision;
+            _displayFolder = folder;
+            if (explicitRefresh) _refreshUntil = Environment.TickCount64 + 50;
+            _completedNotices.Clear();
             _cache.Clear();
             _recent.Clear();
             foreach (var pending in _pending.Values)
@@ -141,23 +159,49 @@ public sealed class ExplorerFolderSizeService : IDisposable
                 pending.Completion.TrySetCanceled();
             }
             _pending.Clear();
+            if (!keepBranches) _worker?.Post(ForgetBranches);
         }
         Changed?.Invoke();
     }
 
     private Snapshot Scan(string path, long revision, CancellationToken cancellation)
     {
+        string? display;
+        long refreshUntil;
         lock (_gate)
         {
             EnsureCurrent(revision, cancellation);
+            display = _displayFolder;
+            refreshUntil = _refreshUntil;
             // 상위 폴더 작업이 먼저 끝났다면 대기 중이던 자식 요청도 같은 결과를 쓴다.
-            if (TryCached(path, out var cached)) return cached!;
+            if (_observe is null && TryCached(path, out var cached)) return cached!;
         }
         var initial = Inspect(path, null, cancellation);
         if (initial.Issue is not null) return new(initial.IsFolder, Unavailable(initial.Issue), []);
         if (!initial.IsFolder) return new(false, ReadFile(path, initial.Attributes, cancellation), []);
+        var scope = PrepareWatch(path, display, refreshUntil, cancellation);
+        // 계산 도중의 변경은 한 번 재시도한다. 계속 쓰는 경로가 직렬 워커를 독점하지 않게 한다.
+        for (var attempt = 0; ; ++attempt)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            scope?.ApplyChanges();
+            var result = scope?.Find(path)?.Complete ??
+                Traverse(path, initial.Attributes, scope, revision, cancellation);
+            if (scope is null || !scope.HasChanges(path)) return result;
+            if (attempt == 0 && !scope.Lost) continue;
+            return result with { Size = result.Size with
+            {
+                Status = result.Size.Status == ExplorerSizeStatus.Complete ? ExplorerSizeStatus.Partial : result.Size.Status,
+                Issues = result.Size.Issues.Add(new(Changed: 1)),
+            }};
+        }
+    }
+
+    private Snapshot Traverse(string path, FileAttributes attributes, SizeScope? scope, long revision,
+        CancellationToken cancellation)
+    {
         var stack = new Stack<Frame>();
-        stack.Push(new(path, initial.Attributes));
+        stack.Push(new(path, attributes, scope?.Find(path), scope is null ? 0 : 4096));
         try
         {
             while (stack.TryPeek(out var frame))
@@ -205,6 +249,7 @@ public sealed class ExplorerFolderSizeService : IDisposable
                         EnsureCurrent(revision, cancellation);
                         Put(frame.Path, result);
                     }
+                    scope?.Remember(frame.Path, result, frame.Members, stack.Count == 0);
                     if (!stack.TryPeek(out var parent)) return result;
                     parent.Add(new(frame.Path, Path.GetFileName(frame.Path), true, result.Size));
                     continue;
@@ -213,19 +258,23 @@ public sealed class ExplorerFolderSizeService : IDisposable
                 var item = Inspect(child!.Path, child.Attributes, cancellation);
                 if (item.Issue is not null)
                     frame.Add(new(child.Path, Path.GetFileName(child.Path), item.IsFolder, Unavailable(item.Issue)));
+                else if (frame.Previous?.Members?.TryGetValue(child.Path, out var previous) == true &&
+                    previous.IsFolder == item.IsFolder)
+                    frame.Add(previous);
                 else if (!item.IsFolder)
                     frame.Add(new(child.Path, Path.GetFileName(child.Path), false, ReadFile(child.Path, item.Attributes, cancellation)));
                 else
                 {
-                    Snapshot? known;
-                    lock (_gate)
+                    Snapshot? known = scope?.Find(child.Path)?.Complete;
+                    if (_observe is null) lock (_gate)
                     {
                         EnsureCurrent(revision, cancellation);
                         TryCached(child.Path, out known);
                     }
                     if (known is { IsFolder: true })
                         frame.Add(new(child.Path, Path.GetFileName(child.Path), true, known.Size));
-                    else stack.Push(new(child.Path, item.Attributes));
+                    else stack.Push(new(child.Path, item.Attributes, scope?.Find(child.Path),
+                        scope is not null && stack.Count < _capacity ? 4096 >> Math.Min(5, stack.Count) : 0));
                 }
             }
             throw new InvalidOperationException("Folder traversal has no root result.");
@@ -345,15 +394,20 @@ public sealed class ExplorerFolderSizeService : IDisposable
             _pending.Clear();
             _cache.Clear();
             _recent.Clear();
+            _noticeTimer?.Dispose();
+            _worker?.Post(ForgetBranches);
             _worker?.Dispose();
             Changed = null;
+            SubtreesChanged = null;
         }
     }
 
-    private sealed class Frame(string path, FileAttributes attributes)
+    private sealed class Frame(string path, FileAttributes attributes, Branch? previous, int limit)
     {
         public readonly string Path = path;
         public readonly FileAttributes Attributes = attributes;
+        public readonly Branch? Previous = previous;
+        public Dictionary<string, ExplorerSizedItem>? Members;
         public IEnumerator<ExplorerSizeEntry>? Enumerator;
         public bool Enumerated;
         public ExplorerSizeIssues Issues = new();
@@ -363,6 +417,13 @@ public sealed class ExplorerFolderSizeService : IDisposable
 
         public void Add(ExplorerSizedItem item)
         {
+            // 파일이 먼저 많이 열거되어도 하위 폴더 요약을 남길 여유를 둔다.
+            if (limit > 0 && item.Size.Status == ExplorerSizeStatus.Complete &&
+                (Members?.Count ?? 0) < (item.IsFolder ? limit : limit / 2))
+            {
+                Members ??= new(StringComparer.OrdinalIgnoreCase);
+                Members[item.Path] = item;
+            }
             Issues = Issues.Add(item.Size.Issues);
             if (item.Size.StartedUtc < _started) _started = item.Size.StartedUtc;
             if (item.Size.Status == ExplorerSizeStatus.Unavailable) return;
