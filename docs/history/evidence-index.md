@@ -11,6 +11,8 @@
 
 수정 후 같은 구성의 `after-live.json`과 `burst-r02.json`에서 깊은 쓰기·폴더 간 이동·삭제·즉시 갱신·동명 재생성 및 310개 중 100개 변경의 합계·순위를 대조했다. `writer-r01.json`의 연속 쓰기 중 취소를 수정하고 `writer-r02.json`에서 부분 결과와 쓰기 후 최종 합계를 확인했다. `local-build-verification.json`은 두 빌드와 8그룹 1,701시험 근거다. `list-before/after/reverted`와 `rank-before/after` 화면은 S1에서 수동 Refresh 없이 6→14→6 KB, 열린 순위 1위 변경과 다른 행 체크 유지를 보여 준다. 검수 설정 28키 원문 복원과 당시 공식 설정 불변은 `test-restored.json`에서 확인한다.
 
+제품 `841b1dfeac7cba50ffaf20c15a30c3b9d0355e86`의 [v0.442.4](https://github.com/zpstudios/kotu/releases/tag/v0.442.4)는 [build](https://github.com/zpstudios/kotu/actions/runs/48994560139)와 [release](https://github.com/zpstudios/kotu/actions/runs/48994560142)에서 각각 1,701시험을 통과했다. `official-ci.json`과 `official-release/verification.json`에서 태그·본문·8개 자산 목록·피드·공식 패키지·Setup의 대조를 회수한다. `original-before-normal-close.json`과 `pre-update-request-settings.json` 사이에 창 위치 두 키만 바뀌었다. `official-first-0.jpg`·`official-versions.json`·`official-restart-0.jpg`에 실행과 현재/최신 버전을, `installed-release-after-restart.json`에 정상 재시작 뒤 설치 1,188파일과 도우미 두 경로·설정 46키 대조 및 시작 오류 로그 부재를 확인했다.
+
 <a id="a450-ui-scale"></a>
 ### A450 앱 배율과 시작 메뉴
 
@@ -70,6 +72,7 @@
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.3 교체 전 설치·설정 백업 | `artifacts/a451-folder-cache/pre-update-backup/`의 1,189파일·451,399,135바이트, `backup-coverage.json`과 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.4.json`에 설치 직전 검증을 기록했다. 이전 보호 자료 14개의 메타데이터를 대조했다. |
 | v0.442.2 교체 전 설치·설정 백업 | `artifacts/a450-ui-scale/pre-update-backup/`의 1,189파일·451,385,908바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 정상 종료가 저장한 현재 43키를 포함하며 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. manifest와 보호 메타데이터 12개의 기준은 `pre-install-v0.442.3.json`에서 회수한다. A448 및 이전 보호본은 수정·재생성하지 않았다. |
 | v0.442.1 교체 전 설치·설정 백업 | `artifacts/a448-folder-sizes/pre-update-backup/`의 1,189파일·451,342,429바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 설치 파일 1,188개·설정 1개이며 당시 런타임 파일은 없었다. manifest SHA256은 `A60D16D6FEE350D8E01C778E1D06C79A706EEF97A9495A5799E7D1EBF1810B4B`다. 공식 프로세스 0에서 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. A447 및 이전 보호본은 수정·재생성하지 않았다. |
 | v0.442.0 교체 전 설치·설정 백업 | `artifacts/a447-text-open/pre-update-backup/`의 1,371파일·461,925,459바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 설치 파일 1,188개·WebView2 runtime 182개·설정 1개이며 manifest SHA256은 `0C5D1821F8A90F12BF53B0D83B1E0EA3EACB58560594E22979431AA92DA515C5`다. 원본 전후·사본 독립 해시와 재개 후 설치 직전 재대조를 통과했다. A441 정상 종료 후 현재 43키를 기준으로 보존했고 과거 기하 값을 강제 복원하지 않았다. 이전 보호본은 수정·삭제·재생성하지 않았다. |

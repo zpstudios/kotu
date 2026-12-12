@@ -2,10 +2,10 @@
 
 ## 현재 상태
 
-- **공식 배포·지정 PC**: [v0.442.3](https://github.com/zpstudios/kotu/releases/tag/v0.442.3), 제품 `77a227e9941500fe88c83e7497889af875c66ff4`의 A450 배율 수정·공식 Setup 설치·정상 재시작을 완료했다. build·release 각각 1,691시험, 공개 자산·피드·해시, 실제 화면과 두 번째 시작, Full 1,188파일·두 설치 도우미 대응 경로와 시작 오류 로그 부재를 확인했다. [설치·재시작 근거](history/evidence-index.md#a450-ui-scale)를 따른다.
-- **설정·창의 관측 시점**: A450 Test 검수 후 28키 원문과 합성 TXT 해시를 복원·확인했다. 공식 업데이트 전 정상 종료가 저장한 창 크기·위치 네 값은 새 백업 기준으로 보존했다. 설치 후 Settings 200%·현재/최신 v0.442.3과 시작 메뉴를 확인했으며 정상 종료 때 43키 변화는 없었다. 두 번째 실행 PID4452의 Hardware 화면·설치 대조를 통과했고 설치 직전 대비 업데이트 확인 시각만 바뀌었다. [A448의 이전 기하·패널 관측](history/evidence-index.md#a448-folder-sizes)과 A442 과거 원인은 구분한다.
-- **현재 작업** [A451](history/evidence-index.md#a451-folder-cache)의 증분 계산 구현과 로컬 검증을 마쳤다. v0.442.4 제품 커밋의 공식 CI와 자산 대조 후 지정 PC에 설치·재시작하고 설정 보존을 확인한다. 이전 [A439 r23](history/evidence-index.md#a439-interaction-r23)은 계측 전 취소 오류로 중단했고 검수 앱과 설정을 복원했다. [r22 실측](features/shell/design-library-A427.md#a439-current-latency)의 긴 High 10건·손실 12,358·상충 125그룹과 스택 한계는 유지한다.
-- **보호 백업**: 교체 전 v0.442.2 설치·설정은 `artifacts/a450-ui-scale/pre-update-backup/`의 1,189파일로 보존했다. 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. A448의 1,189파일·A447의 1,371파일 및 그 이전 보호본은 덮거나 재생성하지 않았고 보호 메타데이터 12개가 유지됐다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
+- **공식 배포·지정 PC**에 [v0.442.4](https://github.com/zpstudios/kotu/releases/tag/v0.442.4) 제품 `841b1dfeac7cba50ffaf20c15a30c3b9d0355e86`을 설치하고 정상 재시작했다. A451은 변경되지 않은 하위 폴더의 집계를 재사용한다. 공식 build·release 각각 1,701시험과 공개 자산·피드·해시, 설치 파일 1,188개와 두 도우미의 대응 경로, 두 번째 실행과 시작 오류 로그 부재를 확인했다. [검증 근거](history/evidence-index.md#a451-folder-cache)를 따른다.
+- **설정과 검수 범위**는 관측 시점별로 구분한다. 검수 앱 S1에서 6→14→6 KB와 열린 순위 갱신을 확인하고 Test 설정 28키를 복원했다. 이전 정식 앱 종료 시 저장한 창 위치 두 값을 유지했다. 이번 설치 직전 46키 중 재시작 후 달라진 값은 업데이트 확인 시각뿐이다. [폴더 크기 캐시](features/explorer/folder-size-A448-A449.md)는 창 수명 동안 유지한다. 이전 [A450 배율](history/evidence-index.md#a450-ui-scale)과 [A448 기하·패널](history/evidence-index.md#a448-folder-sizes) 관측을 A442 과거 원인 해결로 확대하지 않는다.
+- **보류 중인 계측** [A439 r23](history/evidence-index.md#a439-interaction-r23)은 수집 전 취소 오류로 중단했고 검수 앱과 설정을 복원했다. [r22 실측](features/shell/design-library-A427.md#a439-current-latency)의 긴 High 10건·손실 12,358·상충 125그룹과 스택 한계는 유지한다.
+- **보호 백업**으로 교체 전 v0.442.3 설치·설정 1,189파일을 `artifacts/a451-folder-cache/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호본은 유지하고 보호 메타데이터 14개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
 - **작업 환경**: `C:/Users/tsusa/github/kotu`의 master를 유지한다. 사용자 `.codex/`는 작업·검사 입력에서 제외하며 추적하지 않는다. 공식 앱 업데이트·재시작과 별도 검수 앱의 상시 승인은 [공식 절차](development/official-release-and-install.md), 문서 정리는 [완료·인계 절차](development/maintenance-notes.md#document-lifecycle)를 따른다.
 
 ## 열린 작업과 다음 시작점
