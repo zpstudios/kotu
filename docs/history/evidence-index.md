@@ -13,6 +13,8 @@
 
 별도 검수 앱을 정상 종료하고 합성 파일 하나를 1→9 KB로 바꿨다. 재실행하자 목록과 Largest items…의 합계가 6→14 KB, 1위가 Beta→Alpha로 바뀌고 나머지 두 폴더의 계산 완료 시각은 같았다. `pass1-list`·`pass1-rank`와 `pass2-list`·`pass2-rank` 화면 및 `ui-cache-1.json`·`ui-cache-2.json`을 대조했다. Test 설정 원문 28키를 복원하고 정식 설정 불변을 확인했다.
 
+제품 `75317e16baa5fd56c39df0279a16c2aa6682da2c`의 [v0.442.5](https://github.com/zpstudios/kotu/releases/tag/v0.442.5)는 [build](https://github.com/zpstudios/kotu/actions/runs/49059341445)와 [release](https://github.com/zpstudios/kotu/actions/runs/49059341350)에서 각각 1,719시험을 통과했다. `official-ci.json`과 `official-release/verification.json`에 태그·본문과 자산 8개 목록, Setup·Full·Delta·피드 3개의 해시를 대조했다. 정식 앱은 교체 전 종료 상태였다. `official-first-0.jpg`·`official-versions.json`·`official-restart-0.jpg`에서 두 번의 실행 및 현재·최신 버전 일치를 확인했다. `installed-release-after-restart.json`에 설치 1,188파일과 도우미 두 경로, 시작 오류 로그 부재, 설정 46키 중 업데이트 확인 시각만 변경된 결과를 기록했다.
+
 <a id="a451-folder-cache"></a>
 ### A451 변경된 하위 폴더만 다시 계산
 
@@ -81,6 +83,7 @@
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.4 교체 전 설치·설정 백업 | `artifacts/a452-folder-restart/pre-update-backup/`의 1,189파일·451,411,933바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.5.json`에 설치 직전 검증을 기록했다. |
 | v0.442.3 교체 전 설치·설정 백업 | `artifacts/a451-folder-cache/pre-update-backup/`의 1,189파일·451,399,135바이트, `backup-coverage.json`과 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.4.json`에 설치 직전 검증을 기록했다. 이전 보호 자료 14개의 메타데이터를 대조했다. |
 | v0.442.2 교체 전 설치·설정 백업 | `artifacts/a450-ui-scale/pre-update-backup/`의 1,189파일·451,385,908바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 정상 종료가 저장한 현재 43키를 포함하며 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. manifest와 보호 메타데이터 12개의 기준은 `pre-install-v0.442.3.json`에서 회수한다. A448 및 이전 보호본은 수정·재생성하지 않았다. |
 | v0.442.1 교체 전 설치·설정 백업 | `artifacts/a448-folder-sizes/pre-update-backup/`의 1,189파일·451,342,429바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 설치 파일 1,188개·설정 1개이며 당시 런타임 파일은 없었다. manifest SHA256은 `A60D16D6FEE350D8E01C778E1D06C79A706EEF97A9495A5799E7D1EBF1810B4B`다. 공식 프로세스 0에서 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. A447 및 이전 보호본은 수정·재생성하지 않았다. |
