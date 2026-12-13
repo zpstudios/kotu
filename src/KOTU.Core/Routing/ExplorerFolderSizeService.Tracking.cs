@@ -103,6 +103,12 @@ public sealed partial class ExplorerFolderSizeService
         public IDisposable? Handle;
         private readonly object _sync = new();
         private readonly Dictionary<string, bool> _dirty = new(StringComparer.OrdinalIgnoreCase);
+        // 동일 핸들의 연속 쓰기는 저널에서 병합될 수 있다. 이미 감시 이벤트가 있었던 경로는
+        // 메모리 LRU에서 빠지더라도 이 감시 수명 동안 오래된 디스크 값으로 대체하지 않는다.
+        private readonly HashSet<string> _touched = new(StringComparer.OrdinalIgnoreCase);
+        private bool _touchedOverflow;
+        public bool CanRestore(string path) => !_touchedOverflow && !Lost &&
+            !_touched.Any(item => Within(item, path) || Within(path, item));
         private bool _lost, _disposed;
         public bool Lost { get { lock (_sync) return _lost; } }
         public bool HasChanges(string path)
@@ -152,6 +158,8 @@ public sealed partial class ExplorerFolderSizeService
             }
             foreach (var (path, structural) in changes)
             {
+                if (_touched.Count < WatchChanges.PathLimit) _touched.Add(path);
+                else _touchedOverflow = true;
                 // 생성·삭제·이동만 같은 이름의 자손까지 제거한다. 하위 쓰기에 딸린 디렉터리
                 // LastWrite 알림은 그 폴더를 다시 열거하되 그대로인 자식의 집계를 유지한다.
                 if (structural) owner.ForgetSubtree(path);
@@ -179,12 +187,12 @@ public sealed partial class ExplorerFolderSizeService
         }
 
         public void Remember(string path, Snapshot value, Dictionary<string, ExplorerSizedItem>? members,
-            bool requested)
+            bool requested, bool linked = false)
         {
             owner.ForgetBranch(path);
             // 부분 결과 자체는 확정값으로 재사용하지 않는다. 온전한 형제만 남긴다.
             owner._branches.Add(path, new(owner._branchOrder.AddLast(path),
-                value.Size.Status == ExplorerSizeStatus.Complete ? value : null, members, requested));
+                !linked && value.Size.Status == ExplorerSizeStatus.Complete ? value : null, members, requested));
             owner._memberCount += members?.Count ?? 0;
             if (owner._branches.Count > owner._capacity)
             {

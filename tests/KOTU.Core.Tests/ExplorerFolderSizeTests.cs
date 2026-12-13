@@ -4,7 +4,7 @@ using Xunit;
 
 namespace KOTU.Core.Tests;
 
-public class ExplorerFolderSizeTests
+public partial class ExplorerFolderSizeTests
 {
     [Fact]
     public async Task Real_metadata_sum_includes_hidden_system_and_unknown_extensions()
@@ -730,7 +730,8 @@ public class ExplorerFolderSizeTests
                 if (node.EnumerationError is { } error && i == node.FailAfter) throw error;
                 if (i == node.Children.Count) yield break;
                 var path = node.Children[i];
-                yield return new(path, ListedAttributes.GetValueOrDefault(path, Nodes[path].Attributes));
+                yield return new(path, ListedAttributes.GetValueOrDefault(path, Nodes[path].Attributes),
+                    Nodes[path].Length);
             }
         }
     }

@@ -37,11 +37,12 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
     public ExplorerFolderSizeService(int capacity = 256) : this(new ExplorerSizeFileSystem(), capacity,
         ExplorerSizeWatch.Open) { }
     internal ExplorerFolderSizeService(IExplorerSizeFileSystem files, int capacity = 256,
-        OpenSizeWatch? observe = null)
+        OpenSizeWatch? observe = null, IExplorerSizePlatform? platform = null, string? cacheDirectory = null)
     {
         _files = files;
         _capacity = Math.Max(1, capacity);
         _observe = observe;
+        if (platform is not null) _store = new(platform, cacheDirectory);
     }
 
     public long Revision { get { lock (_gate) return _revision; } }
@@ -180,14 +181,27 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
         if (initial.Issue is not null) return new(initial.IsFolder, Unavailable(initial.Issue), []);
         if (!initial.IsFolder) return new(false, ReadFile(path, initial.Attributes, cancellation), []);
         var scope = PrepareWatch(path, display, refreshUntil, cancellation);
+        var stats = new ScanCounts();
+        History? history = null;
         // 계산 도중의 변경은 한 번 재시도한다. 계속 쓰는 경로가 직렬 워커를 독점하지 않게 한다.
         for (var attempt = 0; ; ++attempt)
         {
             cancellation.ThrowIfCancellationRequested();
             scope?.ApplyChanges();
-            var result = scope?.Find(path)?.Complete ??
-                Traverse(path, initial.Attributes, scope, revision, cancellation);
-            if (scope is null || !scope.HasChanges(path)) return result;
+            if (attempt != 0) history?.Retry();
+            var live = scope?.Find(path);
+            if (attempt == 0 && live?.Complete is null)
+                history = _store?.Begin(this, path, live is null && (scope?.CanRestore(path) ?? true),
+                    stats, cancellation);
+            var result = live?.Complete ?? history?.Restore(path, scope) ??
+                Traverse(path, initial.Attributes, scope, revision, cancellation, history, stats);
+            if (scope is null || !scope.HasChanges(path))
+            {
+                var saved = history?.Commit(result, cancellation) == true;
+                _lastReuse = new(live?.Complete is not null && history is null && stats.Enumerated == 0
+                    ? "Live" : history?.Mode ?? "Cold", stats.Reused, stats.Enumerated, stats.Lengths, saved);
+                return result;
+            }
             if (attempt == 0 && !scope.Lost) continue;
             return result with { Size = result.Size with
             {
@@ -198,10 +212,10 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
     }
 
     private Snapshot Traverse(string path, FileAttributes attributes, SizeScope? scope, long revision,
-        CancellationToken cancellation)
+        CancellationToken cancellation, History? history, ScanCounts stats)
     {
         var stack = new Stack<Frame>();
-        stack.Push(new(path, attributes, scope?.Find(path), scope is null ? 0 : 4096));
+        stack.Push(new(path, attributes, scope?.Find(path), scope is null ? 0 : 4096, history));
         try
         {
             while (stack.TryPeek(out var frame))
@@ -220,7 +234,11 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                             frame.Issues = frame.Issues.Add(current.Issue ?? new(Changed: 1));
                             finished = true;
                         }
-                        else frame.Enumerator = _files.Enumerate(frame.Path).GetEnumerator();
+                        else
+                        {
+                            ++stats.Enumerated;
+                            frame.Enumerator = _files.Enumerate(frame.Path).GetEnumerator();
+                        }
                     }
                     if (!finished)
                     {
@@ -249,7 +267,9 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                         EnsureCurrent(revision, cancellation);
                         Put(frame.Path, result);
                     }
-                    scope?.Remember(frame.Path, result, frame.Members, stack.Count == 0);
+                    history?.Capture(frame.Path, result, frame.Saved);
+                    scope?.Remember(frame.Path, result, frame.Members, stack.Count == 0,
+                        history?.HasLinks(frame.Path) == true);
                     if (!stack.TryPeek(out var parent)) return result;
                     parent.Add(new(frame.Path, Path.GetFileName(frame.Path), true, result.Size));
                     continue;
@@ -259,22 +279,28 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                 if (item.Issue is not null)
                     frame.Add(new(child.Path, Path.GetFileName(child.Path), item.IsFolder, Unavailable(item.Issue)));
                 else if (frame.Previous?.Members?.TryGetValue(child.Path, out var previous) == true &&
-                    previous.IsFolder == item.IsFolder)
+                    previous.IsFolder == item.IsFolder && history?.RequiresRead(frame.Path, previous) != true)
                     frame.Add(previous);
                 else if (!item.IsFolder)
-                    frame.Add(new(child.Path, Path.GetFileName(child.Path), false, ReadFile(child.Path, item.Attributes, cancellation)));
+                {
+                    ++stats.Lengths;
+                    var identity = history?.FileIdentity(child.Path);
+                    frame.Add(new(child.Path, Path.GetFileName(child.Path), false,
+                        ReadFile(child.Path, item.Attributes, cancellation, identity?.Length)), identity);
+                }
                 else
                 {
-                    Snapshot? known = scope?.Find(child.Path)?.Complete;
+                    Snapshot? known = history?.RequiresRead(child.Path) == true ? null : scope?.Find(child.Path)?.Complete;
                     if (_observe is null) lock (_gate)
                     {
                         EnsureCurrent(revision, cancellation);
                         TryCached(child.Path, out known);
                     }
+                    known ??= history?.Restore(child.Path, scope);
                     if (known is { IsFolder: true })
                         frame.Add(new(child.Path, Path.GetFileName(child.Path), true, known.Size));
                     else stack.Push(new(child.Path, item.Attributes, scope?.Find(child.Path),
-                        scope is not null && stack.Count < _capacity ? 4096 >> Math.Min(5, stack.Count) : 0));
+                        scope is not null && stack.Count < _capacity ? 4096 >> Math.Min(5, stack.Count) : 0, history));
                 }
             }
             throw new InvalidOperationException("Folder traversal has no root result.");
@@ -310,13 +336,14 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
         }
     }
 
-    private ExplorerFolderSize ReadFile(string path, FileAttributes attributes, CancellationToken cancellation)
+    private ExplorerFolderSize ReadFile(string path, FileAttributes attributes, CancellationToken cancellation,
+        long? knownLength = null)
     {
         var started = DateTimeOffset.UtcNow;
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var bytes = _files.ReadLength(path);
+            var bytes = knownLength ?? _files.ReadLength(path);
             var after = Inspect(path, attributes, cancellation);
             if (after.Issue is not null) return Unavailable(after.Issue, started);
             if (after.IsFolder || bytes < 0) return Unavailable(new(Changed: 1), started);
@@ -402,12 +429,14 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
         }
     }
 
-    private sealed class Frame(string path, FileAttributes attributes, Branch? previous, int limit)
+    private sealed class Frame(string path, FileAttributes attributes, Branch? previous, int limit,
+        History? history = null)
     {
         public readonly string Path = path;
         public readonly FileAttributes Attributes = attributes;
         public readonly Branch? Previous = previous;
         public Dictionary<string, ExplorerSizedItem>? Members;
+        public List<DiskItem>? Saved;
         public IEnumerator<ExplorerSizeEntry>? Enumerator;
         public bool Enumerated;
         public ExplorerSizeIssues Issues = new();
@@ -415,10 +444,13 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
         private DateTimeOffset _started = DateTimeOffset.UtcNow;
         private readonly List<ExplorerSizedItem> _largest = [];
 
-        public void Add(ExplorerSizedItem item)
+        public void Add(ExplorerSizedItem item, ExplorerSizeIdentity? identity = null)
         {
+            history?.Append(ref Saved, Path, item, identity);
+            // 저장 실패나 퇴출로 다음 요청에 링크 정보가 없어도 별칭의 옛 크기는 남기지 않는다.
             // 파일이 먼저 많이 열거되어도 하위 폴더 요약을 남길 여유를 둔다.
             if (limit > 0 && item.Size.Status == ExplorerSizeStatus.Complete &&
+                history?.HasLinks(item.IsFolder ? item.Path : Path) != true &&
                 (Members?.Count ?? 0) < (item.IsFolder ? limit : limit / 2))
             {
                 Members ??= new(StringComparer.OrdinalIgnoreCase);
@@ -455,7 +487,7 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
     }
 }
 
-internal sealed record ExplorerSizeEntry(string Path, FileAttributes Attributes);
+internal sealed record ExplorerSizeEntry(string Path, FileAttributes Attributes, long? Length = null);
 internal interface IExplorerSizeFileSystem
 {
     FileAttributes ReadAttributes(string path);
@@ -472,6 +504,8 @@ internal sealed class ExplorerSizeFileSystem : IExplorerSizeFileSystem
         var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false,
             RecurseSubdirectories = false, ReturnSpecialDirectories = false };
         foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
-            yield return new(entry.FullName, entry.Attributes);
+            yield return new(entry.FullName, entry.Attributes,
+                entry is FileInfo file && !ExplorerListing.IsCloudPlaceholder(entry.Attributes) &&
+                (entry.Attributes & FileAttributes.ReparsePoint) == 0 ? file.Length : null);
     }
 }

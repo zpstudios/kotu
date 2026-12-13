@@ -4,6 +4,15 @@
 
 ## 고정 원문
 
+<a id="a452-folder-restart"></a>
+### A452 앱 종료 중 변경된 폴더 확인
+
+[원요구](requirements-completed-index.md#a452)와 [폴더 용량 계약](../features/explorer/folder-size-A448-A449.md)을 따른다. `artifacts/a452-folder-restart/checkpoint.json`은 패치 판단과 검증 범위를 담는다. `probe.ps1`로 관리자 권한 없이 이 PC의 NTFS에서 생성한 시험 파일의 기록 5건 모두에서 이름 없이 부모 ID를 읽었다. `check-v4/summary.json`은 기존 검수판의 합성 폴더 100개·파일 2,400개에 대해 별도 프로세스에서 측정한 기준값이다. 시간은 해당 환경의 집계 요청에 한정한다.
+
+`local-build-verification.json`과 `r03/`의 결과는 8그룹 1,719시험 통과와 Test·Standalone 구성을 보여 준다. 로컬에서는 기존 네이티브 라이브러리를 사용했다. `check-r03/summary.json`은 프로세스를 바꿔 가며 매번 파일 합계·상위 목록을 전수 계산과 대조했다. 무변경 시 폴더 열거·파일 길이 조회가 모두 0회였다. 종료 중 파일 하나를 키우면 100개 중 99개 가지를 재사용하고 3개 폴더를 열거해 24개 파일 길이를 확인했다. 이동·삭제·생성·재생성·손상 복구도 일치했다. `identity-r03/`은 루트 교체와 외부 하드 링크, `live-r03/`은 재시작 뒤 실행 중 변경 근거다.
+
+별도 검수 앱을 정상 종료하고 합성 파일 하나를 1→9 KB로 바꿨다. 재실행하자 목록과 Largest items…의 합계가 6→14 KB, 1위가 Beta→Alpha로 바뀌고 나머지 두 폴더의 계산 완료 시각은 같았다. `pass1-list`·`pass1-rank`와 `pass2-list`·`pass2-rank` 화면 및 `ui-cache-1.json`·`ui-cache-2.json`을 대조했다. Test 설정 원문 28키를 복원하고 정식 설정 불변을 확인했다.
+
 <a id="a451-folder-cache"></a>
 ### A451 변경된 하위 폴더만 다시 계산
 

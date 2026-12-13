@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.4.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.5.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -761,9 +761,10 @@ calculates folder totals in **Size**, including the summary in a narrow list. Hi
 These sizes add file lengths, including hidden files and all file types, even when the browser
 filters them out. They can differ from space physically occupied on disk. Links, cloud-only
 items and unreadable contents are skipped; partial or unavailable results are marked. An empty
-folder shows **0 B**. Within the same window, KOTU reuses totals for unchanged folders and recalculates
-the parts where it detects changes. If it loses track of changes, it checks a wider area.
-Use **Refresh** if a change is missing. Closing the ranking window cancels its request.
+folder shows **0 B**. KOTU saves folder totals for local drives on this PC. When you reopen the app,
+it checks the change history on local NTFS drives and recalculates only the parts that changed
+while it was closed. If that history is missing or incomplete, checking file information again
+can take longer. Folders over the cache limit may need a full scan. Use **Refresh** if a change is missing. Closing the ranking window cancels its request.
 
 In the centre **List** view, choose **Columns → Details** to show extra file information. It is off
 by default; **Restore default layout** turns it off again. The column keeps the existing row

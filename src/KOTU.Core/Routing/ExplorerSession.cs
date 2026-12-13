@@ -25,7 +25,13 @@ public sealed partial class ExplorerSession
 
     public int MetadataGeneration { get; private set; }
     public ExplorerDetailsCache Details { get; } = new();
-    public ExplorerFolderSizeService FolderSizes { get; } = new();
+    public ExplorerFolderSizeService FolderSizes { get; }
+
+    public ExplorerSession() => FolderSizes = new();
+
+    public ExplorerSession(IExplorerSizePlatform platform, string? cacheDirectory = null) =>
+        FolderSizes = new(new ExplorerSizeFileSystem(), observe: ExplorerSizeWatch.Open,
+            platform: platform, cacheDirectory: cacheDirectory);
     public BrowseCheckSummary CheckSummary => new(_checkedPaths.Count, CheckedPathsInView().Count);
 
     public string CurrentFolder { get; private set; } = string.Empty;

@@ -263,7 +263,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        app language. The editor has no font-family selector. Editor text and Markdown code no longer use
        a fixed-width font, so character alignment and wrapping can differ. Icons and formatting supplied
        by a document, such as a PDF or HWP file, keep their own appearance.</p>
-    <span class="asof">AS OF v0.442.4</span>
+    <span class="asof">AS OF v0.442.5</span>
   </div>
 </section>
 
@@ -1062,8 +1062,9 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
         <p>These sizes add file lengths, including hidden files and all file types, even when the browser filters
            them out. They can differ from space physically occupied on disk. Links, cloud-only items and unreadable
            contents are skipped; partial or unavailable results are marked. An empty folder shows <strong>0 B</strong>.
-           Within the same window, KOTU reuses totals for unchanged folders and recalculates the parts where
-           it detects changes. If it loses track of changes, it checks a wider area. Use <strong>Refresh</strong>
+           KOTU saves folder totals for local drives on this PC. When you reopen the app, it checks the change history
+           on local NTFS drives and recalculates only the parts that changed while it was closed. If that history
+           is missing or incomplete, checking file information again can take longer. Folders over the cache limit may need a full scan. Use <strong>Refresh</strong>
            if a change is missing. Closing the ranking window cancels its request.</p>
         <p>In the centre <strong>List</strong> view, choose <strong>Columns → Details</strong> to show extra
            file information. It is off by default; <strong>Restore default layout</strong> turns it off

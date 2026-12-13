@@ -21,7 +21,7 @@ public sealed partial class FileListOverlay : UserControl
     // Internal fallback/verification switch, fixed before XAML creation; default false.
     public bool IsLegacyListEnabled { get; }
     private ExplorerPane? _list; // only the explicitly enabled legacy fallback constructs this view
-    private readonly ExplorerSession _session = new();
+    private readonly ExplorerSession _session = new(new KOTU.App.Integration.ExplorerSizeJournal());
     private bool _explorerDisposed;
     private IReadOnlyList<string> _extensions = []; // 마지막 Show()의 모듈 필터 — 트리 이동에 재사용
     private int _expandSeq; // 연속 Show() 시 늦은 자동 펼침 폐기
