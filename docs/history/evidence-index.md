@@ -13,6 +13,10 @@
 
 `wide-r02/`에서 한 폴더의 합성 파일 10만 개 중 하나를 8,193→0바이트로 줄였다. `old-shrink.json`의 v0.442.5는 길이 10만 회·약 19.80초, `shrink.json`의 v0.442.6은 1회·약 1.25초였다. 같은 PC에서 별도 프로세스의 집계 요청을 버전당 한 번씩 잰 값이다. 전체 합계와 상위 10개를 대조했다. `before-list`·`before-rank`, `after-list`·`after-rank`, `live-rank`는 검수 앱 종료 중 증가와 재실행 뒤 감소에 따른 6→14→6 KB, 1위 Beta→Alpha→Beta를 보여 준다. `test-restored-1.json`·`test-restored-2.json`에 Test 설정 28키 원문 복원과 정식 설정 불변을 기록했다.
 
+[첫 공식 빌드](https://github.com/zpstudios/kotu/actions/runs/49221648373)와 [배포 작업](https://github.com/zpstudios/kotu/actions/runs/49221648361)에서 순위 시험의 `Reverse()`가 CS0023으로 실패했다. `first-ci.json`과 `r03/`에 실패와 수정 검증을 남겼다. 시험에서 LINQ 호출을 명시하고 제품 소스가 로컬 검수본과 같은지 대조했다.
+
+제품 `25dd60da7066ccdbedfb07cef8ce99b0f302a1c1`의 [v0.442.6](https://github.com/zpstudios/kotu/releases/tag/v0.442.6)는 [build](https://github.com/zpstudios/kotu/actions/runs/49222713411)와 [release](https://github.com/zpstudios/kotu/actions/runs/49222713059)에서 각각 1,730시험을 통과했다. `official-ci.json`과 `official-release/verification.json`에 태그·본문, 자산 8개 목록, Setup·Full·Delta·피드 3개의 해시를 대조한 결과가 있다. `official-first-0.jpg`·`official-versions.json`·`official-restart-0.jpg`에서 두 번의 실행과 현재·최신 버전 일치를 확인했다. `installed-release-after-restart.json`에 설치 1,188파일과 도우미 두 경로, 시작 오류 로그 부재, 설정 46키 중 업데이트 확인 시각만 변경된 결과를 기록했다.
+
 <a id="a452-folder-restart"></a>
 ### A452 앱 종료 중 변경된 폴더 확인
 
@@ -92,6 +96,7 @@
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.5 교체 전 설치·설정 백업 | `artifacts/a453-file-delta/pre-update-backup/`의 1,189파일·451,443,163바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.6.json`에 설치 직전 검증을 기록했다. |
 | v0.442.4 교체 전 설치·설정 백업 | `artifacts/a452-folder-restart/pre-update-backup/`의 1,189파일·451,411,933바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.5.json`에 설치 직전 검증을 기록했다. |
 | v0.442.3 교체 전 설치·설정 백업 | `artifacts/a451-folder-cache/pre-update-backup/`의 1,189파일·451,399,135바이트, `backup-coverage.json`과 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.4.json`에 설치 직전 검증을 기록했다. 이전 보호 자료 14개의 메타데이터를 대조했다. |
 | v0.442.2 교체 전 설치·설정 백업 | `artifacts/a450-ui-scale/pre-update-backup/`의 1,189파일·451,385,908바이트와 `backup-coverage.json`·설정/로그 사본을 보호한다. 정상 종료가 저장한 현재 43키를 포함하며 원본 전후·사본 독립 해시와 설치 직전 재대조를 통과했다. manifest와 보호 메타데이터 12개의 기준은 `pre-install-v0.442.3.json`에서 회수한다. A448 및 이전 보호본은 수정·재생성하지 않았다. |

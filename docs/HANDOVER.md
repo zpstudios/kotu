@@ -2,10 +2,10 @@
 
 ## 현재 상태
 
-- **공식 배포·지정 PC**에 [v0.442.5](https://github.com/zpstudios/kotu/releases/tag/v0.442.5) 제품 `75317e16baa5fd56c39df0279a16c2aa6682da2c`을 설치하고 정상 재시작했다. A452에서 종료 중 바뀐 폴더를 찾아 합계와 순위를 다시 계산한다. 공식 build·release 각각 1,719시험과 공개 자산·피드·해시, 설치 파일 1,188개와 두 도우미의 대응 경로, 두 번째 실행과 시작 오류 로그 부재를 확인했다. [검증 근거](history/evidence-index.md#a452-folder-restart)를 따른다.
-- **설정과 검수 범위**를 구분한다. 검수 앱 종료 중 합성 파일 하나를 키운 뒤 재실행해 합계 6→14 KB와 1위 변경을 확인하고 Test 설정 28키를 복원했다. 별도 프로세스에서 무변경 시 폴더 열거와 길이 조회가 없었다. 정식 앱은 설치 전 종료 상태였고 재시작 뒤 설정 46키 중 업데이트 확인 시각만 바뀌었다. 이전 [A450 배율](history/evidence-index.md#a450-ui-scale)과 [A448 기하·패널](history/evidence-index.md#a448-folder-sizes) 관측을 A442 과거 원인 해결로 확대하지 않는다. [A453](history/evidence-index.md#a453-file-delta)의 파일별 용량 차이 반영을 로컬 검증했다. 다음은 v0.442.6 공식 배포와 설치 확인이다.
+- **공식 배포·지정 PC**에 [v0.442.6](https://github.com/zpstudios/kotu/releases/tag/v0.442.6) 제품 `25dd60da7066ccdbedfb07cef8ce99b0f302a1c1`을 설치하고 정상 재시작했다. A453은 기존 파일의 크기만 바뀌면 그 차이를 상위 합계와 순위에 반영한다. 공식 build·release 각각 1,730시험과 공개 자산·피드·해시, 설치 파일 1,188개와 도우미 두 경로, 정상 재시작과 시작 오류 로그 부재를 확인했다. [검증 근거](history/evidence-index.md#a453-file-delta)를 따른다.
+- **설정과 검수 범위**를 구분한다. 검수 앱 종료 중 증가와 실행 중 감소에 따라 합계 6→14→6 KB와 1위 변경을 확인하고 Test 설정 28키를 복원했다. 합성 파일 10만 개 중 하나의 크기를 변경한 뒤 재시작 시 길이 조회 1회·폴더 열거 0회였다. 정식판 재시작 뒤 설치 전 설정 46키 중 업데이트 확인 시각만 바뀌었다. 이전 [A450 배율](history/evidence-index.md#a450-ui-scale)과 [A448 기하·패널](history/evidence-index.md#a448-folder-sizes) 관측을 A442 과거 원인 해결로 확대하지 않는다.
 - **보류 중인 계측** [A439 r23](history/evidence-index.md#a439-interaction-r23)은 수집 전 취소 오류로 중단했고 검수 앱과 설정을 복원했다. [r22 실측](features/shell/design-library-A427.md#a439-current-latency)의 긴 High 10건·손실 12,358·상충 125그룹과 스택 한계는 유지한다.
-- **보호 백업**으로 교체 전 v0.442.4 설치·설정 1,189파일을 `artifacts/a452-folder-restart/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호본을 유지하고 보호 메타데이터 16개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
+- **보호 백업**으로 교체 전 v0.442.5 설치·설정 1,189파일을 `artifacts/a453-file-delta/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호본을 유지하고 보호 메타데이터 18개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
 - **작업 환경**: `C:/Users/tsusa/github/kotu`의 master를 유지한다. 사용자 `.codex/`는 작업·검사 입력에서 제외하며 추적하지 않는다. 공식 앱 업데이트·재시작과 별도 검수 앱의 상시 승인은 [공식 절차](development/official-release-and-install.md), 문서 정리는 [완료·인계 절차](development/maintenance-notes.md#document-lifecycle)를 따른다.
 
 ## 열린 작업과 다음 시작점
