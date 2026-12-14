@@ -29,7 +29,7 @@ public partial class ExplorerFolderSizeTests
         {
             var ranking = await live.GetLargestAsync(files.Root);
             Assert.Equal(total, ranking.Total.Bytes);
-            Assert.Equal(paths.Reverse().Skip(1).Take(10), ranking.Items.Select(item => item.Path));
+            Assert.Equal(Enumerable.Reverse(paths).Skip(1).Take(10), ranking.Items.Select(item => item.Path));
             Assert.Equal(new ExplorerSizeReuse("Journal", 0, 0, 1, true), live.LastReuse);
             Assert.Equal(count + 1, paths.Sum(files.LengthCount));
             Assert.Equal(2, files.LengthCount(paths[^1]));
