@@ -4,6 +4,15 @@
 
 ## 고정 원문
 
+<a id="a454-view-mode"></a>
+### A454 하위 폴더에 들어갈 때 목록 보기 유지
+
+[원요구](requirements-completed-index.md#a454)와 [보기·정렬 계약](../features/explorer/explorer-refresh-A417.md)을 따른다. `artifacts/a454-view-mode/checkpoint.json`에 두 첨부 화면의 로컬 사본 해시와 확인한 설정 범위를 기록했다. 보고된 상위 폴더에 List가 저장됐고 바탕 화면의 보기 값은 없었다. v0.442.6 별도 검수판에서 같은 조건의 합성 폴더에 들어가자 목록에서 격자로 전환됐다. `before-parent`·`before-child`의 화면과 접근성 기록을 대조했다.
+
+v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고 Enter를 누른 뒤 Nested를 더블클릭했다. 둘 다 목록을 유지했다. 별도로 격자가 저장된 PinnedGrid에 들어가면 격자가 열리고 상위로 돌아오면 목록이 복원됐다. 재시작 후 Nested로 바로 들어가도 목록이었다. `after-parent`·`after-child`·`after-nested`·`after-explicit`·`after-up`·`restart-nested`의 화면·접근성 트리와 종료 시 저장 내용을 대조했다. 단순 탐색으로 두 하위 폴더에 보기나 정렬이 저장되지 않았다. 세 번 모두 Test 설정 28키를 원문 복원했고 정식 설정은 그대로였다.
+
+드라이브·UNC 공유 경계, 다른 창, 잘못된 값, 정렬과 재스캔을 포함해 로컬 8그룹 1,738시험을 통과했다. Test와 Standalone의 빌드 플래그·시작점은 `local-build-verification.json`에 남겼다. 네이티브 의존성 재사용은 로컬 검증에만 적용했다.
+
 <a id="a453-file-delta"></a>
 ### A453 파일별 용량 차이 반영
 

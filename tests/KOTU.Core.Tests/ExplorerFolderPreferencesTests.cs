@@ -49,6 +49,10 @@ public class ExplorerFolderPreferencesTests
             await settings.SaveAsync();
             var persisted = File.ReadAllText(path);
             using var restarted = new ExplorerSession { Settings = new JsonSettingsService(path) };
+            Visit(restarted, A + @"\바탕 화면\inside");
+            Assert.Equal(ExplorerPresentationState.ViewMode.List, restarted.Presentation.Mode);
+            Assert.Equal(ExplorerListing.SortKey.Modified, restarted.SortKey);
+            Assert.True(restarted.Descending);
             Visit(restarted, A);
             Assert.Equal(ExplorerPresentationState.ViewMode.List, restarted.Presentation.Mode);
             Assert.Equal(ExplorerListing.SortKey.Size, restarted.SortKey);
@@ -63,6 +67,125 @@ public class ExplorerFolderPreferencesTests
             Assert.False(File.Exists(path + ".tmp"));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(@"C:\", @"\\?\c:\users\.\desk\..\inside", @"D:\users\inside")]
+    [InlineData(@"C:\fixtures\alpha", "c:/fixtures/test/../aLpHa/바탕 화면/inside/", @"C:\fixtures\alphabet\inside")]
+    [InlineData(@"\\server\share", @"\\?\UNC\SERVER\Share\..\desk\inside", @"\\server\share2\desk\inside")]
+    [InlineData(@"\\서버\공유", "//서버/공유/바탕 화면/inside", @"\\다른서버\공유\바탕 화면\inside")]
+    [InlineData(@"\\server\share\desk", "//SERVER/share/desk/folder/inside", @"\\server\share\other\inside")]
+    public void Direct_visits_inherit_only_from_normalized_ancestors_within_the_drive_or_share(
+        string ancestor, string child, string unrelated)
+    {
+        var settings = new CountingSettings();
+        settings.Set(ExplorerFolderPreferences.KeyFor(ancestor)! + ".view", "list");
+        using var session = new ExplorerSession { Settings = settings };
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Visit(session, unrelated);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, session.Presentation.Mode);
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Assert.Equal(1, settings.Writes);
+        Assert.Equal(0, settings.Saves);
+    }
+
+    [Fact]
+    public void Stepping_into_children_preserves_list_until_an_explicit_preview_overrides_it()
+    {
+        const string desktop = A + @"\바탕 화면";
+        const string nested = desktop + @"\projects\local";
+        var settings = new CountingSettings();
+        using var session = new ExplorerSession { Settings = settings };
+        Visit(session, A);
+        Assert.True(session.SelectViewMode(A, ExplorerPresentationState.ViewMode.List));
+        var writes = settings.Writes;
+        Visit(session, desktop);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Assert.False(session.SelectViewMode(desktop, ExplorerPresentationState.ViewMode.List));
+        Visit(session, nested);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Visit(session, desktop);
+        Assert.Equal(writes, settings.Writes);
+        Assert.Equal(1, settings.Saves);
+        Assert.True(session.SelectViewMode(desktop, ExplorerPresentationState.ViewMode.Preview));
+        Visit(session, nested);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, session.Presentation.Mode);
+        Visit(session, A + @"\other");
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Visit(session, A);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        using var fresh = new ExplorerSession { Settings = settings };
+        Visit(fresh, nested);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, fresh.Presentation.Mode);
+        Visit(fresh, desktop);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, fresh.Presentation.Mode);
+        Assert.Equal(2, settings.Saves);
+    }
+
+    [Fact]
+    public void An_inherited_view_keeps_sort_independent_and_is_saved_only_on_the_first_change()
+    {
+        const string child = A + @"\child";
+        var settings = new CountingSettings();
+        using var session = new ExplorerSession { Settings = settings };
+        Visit(session, A);
+        Assert.True(session.SelectViewMode(A, ExplorerPresentationState.ViewMode.List));
+        Assert.True(session.SelectSort(A, ExplorerListing.SortKey.Size));
+        Visit(session, B);
+        Assert.True(session.SelectSort(B, ExplorerListing.SortKey.Modified));
+        Assert.True(session.SelectSort(B, ExplorerListing.SortKey.Modified));
+        var writes = settings.Writes;
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Assert.Equal(ExplorerListing.SortKey.Modified, session.SortKey);
+        Assert.False(session.Descending);
+        Assert.Equal(writes, settings.Writes);
+        Assert.Equal(4, settings.Saves);
+        Assert.True(session.SelectSort(child, ExplorerListing.SortKey.Created));
+        Assert.Equal("list", settings.Get(ExplorerFolderPreferences.KeyFor(child)! + ".view", ""));
+        Visit(session, A);
+        Assert.Equal(ExplorerListing.SortKey.Size, session.SortKey);
+        Assert.True(session.Descending);
+        Assert.True(session.SelectViewMode(A, ExplorerPresentationState.ViewMode.Preview));
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Assert.Equal(ExplorerListing.SortKey.Created, session.SortKey);
+        Assert.True(session.Descending);
+        Assert.Equal(6, settings.Saves);
+    }
+
+    [Fact]
+    public void Injection_skips_bad_views_and_same_folder_rescans_preserve_the_current_window()
+    {
+        const string middle = A + @"\middle";
+        const string child = middle + @"\child";
+        var settings = new CountingSettings();
+        settings.Set(ExplorerFolderPreferences.KeyFor(A)! + ".view", "list");
+        settings.Set(ExplorerFolderPreferences.KeyFor(middle)! + ".view", "unknown");
+        settings.Set(ExplorerFolderPreferences.KeyFor(child)! + ".view", 99);
+        settings.Set(ExplorerFolderPreferences.KeyFor(child)! + ".sort", "size");
+        using var session = new ExplorerSession();
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, session.Presentation.Mode);
+        session.Settings = settings;
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Assert.Equal(ExplorerListing.SortKey.Size, session.SortKey);
+        Assert.True(session.Descending);
+        Assert.Equal(4, settings.Writes);
+        Assert.Equal(0, settings.Saves);
+        using var other = new ExplorerSession { Settings = settings };
+        Visit(other, A);
+        Assert.True(other.SelectViewMode(A, ExplorerPresentationState.ViewMode.Preview));
+        var writes = settings.Writes;
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.List, session.Presentation.Mode);
+        Visit(session, B);
+        Visit(session, child);
+        Assert.Equal(ExplorerPresentationState.ViewMode.Preview, session.Presentation.Mode);
+        Assert.Equal(writes, settings.Writes);
+        Assert.Equal(1, settings.Saves);
     }
 
     [Theory]

@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.6.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.7.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -752,6 +752,8 @@ Entering or leaving full screen keeps the panel arrangement ([1.1](#11-screen-mo
 ---
 
 ## 5. The built-in file browser
+
+Subfolders use the **List** or **Preview** view saved for the nearest parent folder unless they have their own saved view. If no folder in the path has a saved view, KOTU opens the Preview grid.
 
 Right-click a folder and choose **Largest items…** to see its ten largest immediate files and
 folders together. Each folder includes the files beneath it. The central **List** view also

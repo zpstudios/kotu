@@ -17,6 +17,7 @@ public sealed partial class ExplorerSession
     private readonly HashSet<string> _hiddenExtensions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _checkedPaths = new(StringComparer.OrdinalIgnoreCase);
     private ISettingsService? _settings;
+    private string? _normalizedFolder;
     private readonly MemorySettingsService _memoryPreferences = new();
     private ISettingsService PreferenceStore => _settings ?? _memoryPreferences;
     public ExplorerPresentationState Presentation { get; } = new();
@@ -124,7 +125,7 @@ public sealed partial class ExplorerSession
     private bool CanChangeFolderPreferences(string? folder)
     {
         var normalized = ExplorerFolderPreferences.Normalize(folder);
-        return normalized is not null && normalized == ExplorerFolderPreferences.Normalize(CurrentFolder) &&
+        return normalized is not null && normalized == _normalizedFolder &&
             IsDisplayingFolder(CurrentFolder);
     }
 
@@ -133,13 +134,12 @@ public sealed partial class ExplorerSession
         var store = PreferenceStore;
         var defaultSort = ExplorerFolderPreferences.ReadSort(store, SortSettingKey, ExplorerListing.SortKey.Name);
         var defaultDirection = store.Get(SortDescSettingKey, DefaultDescending(defaultSort));
-        var key = ExplorerFolderPreferences.KeyFor(CurrentFolder);
+        var (key, mode) = ExplorerFolderPreferences.ReadView(store, _normalizedFolder);
         var folderSort = key is null ? null : ExplorerFolderPreferences.ReadSort(store, key + ".sort");
         SortKey = folderSort ?? defaultSort;
         Descending = key is null ? defaultDirection : store.Get(key + ".sortDesc",
             folderSort.HasValue ? DefaultDescending(SortKey) : defaultDirection);
-        Presentation.Mode = key is null ? ExplorerPresentationState.ViewMode.Preview :
-            ExplorerFolderPreferences.ReadView(store, key + ".view");
+        Presentation.Mode = mode;
     }
 
     public void SetExtensions(IReadOnlyList<string> extensions)
@@ -170,11 +170,11 @@ public sealed partial class ExplorerSession
     {
         FolderSizes.Refresh(folder);
         var changed = !string.Equals(folder, CurrentFolder, StringComparison.OrdinalIgnoreCase);
-        var normalized = ExplorerFolderPreferences.Normalize(folder);
-        var preferencesChanged = changed && (normalized is null ||
-            normalized != ExplorerFolderPreferences.Normalize(CurrentFolder));
+        var normalized = changed ? ExplorerFolderPreferences.Normalize(folder) : _normalizedFolder;
+        var preferencesChanged = changed && (normalized is null || normalized != _normalizedFolder);
         if (changed) _checkedPaths.Clear();
         CurrentFolder = folder;
+        _normalizedFolder = normalized;
         if (preferencesChanged) RestoreFolderPreferences();
         return changed;
     }

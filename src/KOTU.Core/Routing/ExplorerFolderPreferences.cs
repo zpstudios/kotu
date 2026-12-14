@@ -7,12 +7,11 @@ namespace KOTU.Core.Routing;
 // 폴더별 필드를 따로 저장해 다른 창의 보기 변경과 정렬 변경이 서로를 덮지 않는다.
 internal static class ExplorerFolderPreferences
 {
-    internal static string? KeyFor(string? folder)
-    {
-        var normalized = Normalize(folder);
-        return normalized is null ? null : "explorer.folder.v1." +
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
-    }
+    internal static string? KeyFor(string? folder) =>
+        Normalize(folder) is { } normalized ? KeyForNormalized(normalized) : null;
+
+    private static string KeyForNormalized(string normalized) => "explorer.folder.v1." +
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
 
     // 실제 파일이나 junction을 열지 않는 Windows 절대 경로의 문자열 정체성이다.
     internal static string? Normalize(string? folder)
@@ -75,6 +74,25 @@ internal static class ExplorerFolderPreferences
             _ => null,
         };
 
-    internal static ExplorerPresentationState.ViewMode ReadView(ISettingsService settings, string key) =>
-        settings.Get(key, "") == "list" ? ExplorerPresentationState.ViewMode.List : ExplorerPresentationState.ViewMode.Preview;
+    // 보기만 가장 가까운 유효값을 상속한다. 정렬·방향은 항상 요청 폴더의 키로 읽는다.
+    internal static (string? Key, ExplorerPresentationState.ViewMode Mode) ReadView(
+        ISettingsService settings, string? normalized)
+    {
+        if (normalized is null) return (null, ExplorerPresentationState.ViewMode.Preview);
+        var key = KeyForNormalized(normalized);
+        var candidate = key;
+        // 정규화된 드라이브 루트와 UNC 공유 루트에는 끝 구분자가 남는다.
+        int rootLength = normalized[1] == ':' ? 3 : normalized.IndexOf('\\', normalized.IndexOf('\\', 2) + 1) + 1;
+        while (true)
+        {
+            switch (settings.Get(candidate + ".view", ""))
+            {
+                case "list": return (key, ExplorerPresentationState.ViewMode.List);
+                case "preview": return (key, ExplorerPresentationState.ViewMode.Preview);
+            }
+            if (normalized.Length == rootLength) return (key, ExplorerPresentationState.ViewMode.Preview);
+            normalized = normalized[..Math.Max(rootLength, normalized.LastIndexOf('\\'))];
+            candidate = KeyForNormalized(normalized);
+        }
+    }
 }
