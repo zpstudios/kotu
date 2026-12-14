@@ -15,7 +15,7 @@ public sealed partial class ExplorerFolderSizeService
     private sealed record DiskItem(string Name, bool Folder, long Bytes, ulong Id, bool MultipleLinks);
     private sealed record DiskFolder(ulong Id, Snapshot Value, List<DiskItem> Items);
     private sealed record DiskTree(int Version, uint Volume, ulong RootId, ExplorerSizeCursor? Cursor,
-        Dictionary<string, DiskFolder> Folders);
+        Dictionary<string, DiskFolder> Folders, Guid Generation = default);
 
     private sealed class History(DiskStore store, ExplorerFolderSizeService owner, string root, string filename,
         ExplorerSizeIdentity identity, ScanCounts counts)
@@ -23,15 +23,18 @@ public sealed partial class ExplorerFolderSizeService
         private readonly Dictionary<string, DiskFolder> _folders = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _linked = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<ulong> _linkIds = [];
         private readonly HashSet<string> _changedFiles = new(StringComparer.OrdinalIgnoreCase);
         private ExplorerSizeCursor? _cursor;
-        private bool _abandon, _allowRestore, _keepFile;
+        private bool _abandon, _allowRestore, _keepFile, _journal;
+        private int _patched;
         private int _entries, _characters;
         private Dictionary<string, DiskItem>? _direct;
         private string? _directPath;
         public string Mode { get; private set; } = "Cold";
+        public Guid Generation { get; private set; }
 
-        public void Prepare(bool cold, CancellationToken cancellation)
+        public void Prepare(SizeScope? scope, bool cold, CancellationToken cancellation)
         {
             // 감시 연결 → 저널 상한 확보 → 복원/순회. 새 기준점을 계산 뒤로 옮기면 중간 변경이 샌다.
             _allowRestore = cold;
@@ -54,18 +57,9 @@ public sealed partial class ExplorerFolderSizeService
                 store.Platform.ReadChanges(root, prior, current, cancellation) is { } affected)
             {
                 Mode = cold ? "Journal" : "Live";
-                _keepFile = current.Next - prior.Next < 1024 * 1024;
-                foreach (var (path, folder) in _folders)
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    if (affected.Contains(folder.Id)) DirtyAncestors(path);
-                    foreach (var item in folder.Items)
-                    {
-                        if (item.Folder || item.Id != 0 && !affected.Contains(item.Id)) continue;
-                        DirtyAncestors(path);
-                        _changedFiles.Add(Path.Combine(path, item.Name));
-                    }
-                }
+                Generation = tree.Generation;
+                _keepFile = Generation != Guid.Empty && current.Next - prior.Next < 1024 * 1024;
+                PrepareJournal(scope, cold, affected, cancellation);
                 return;
             }
             if (!cold)
@@ -80,39 +74,244 @@ public sealed partial class ExplorerFolderSizeService
             ValidateMetadata(cancellation);
         }
 
+        private void PrepareJournal(SizeScope? scope, bool cold, IReadOnlyList<ExplorerSizeChange> changes,
+            CancellationToken cancellation)
+        {
+            var ids = new HashSet<ulong>();
+            var structural = new HashSet<ulong>();
+            var parents = new HashSet<ulong>();
+            var writes = new HashSet<(ulong Parent, ulong Id)>();
+            foreach (var change in changes)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                ids.Add(change.Id);
+                if (change.DataOnly && change.Id != 0) writes.Add((change.Parent, change.Id));
+                else
+                {
+                    structural.Add(change.Id);
+                    parents.Add(change.Parent);
+                }
+            }
+            // 같은 핸들의 연속 쓰기는 USN에서 병합될 수 있다. 마지막 저장과 감시 이력이
+            // 일치하면 통지된 이름을 먼저 ID로 바꿔 다른 폴더에 있는 별칭까지 함께 찾는다.
+            bool dataOnly = true, checkLinks = _linkIds.Contains(0);
+            bool continuous = cold || scope?.ChangesSince(root, Generation, HasLinks(root), Notice) == true;
+            if (checkLinks) ids.UnionWith(_linkIds);
+            foreach (var (path, folder) in _folders)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (ids.Contains(folder.Id) || parents.Contains(folder.Id))
+                {
+                    dataOnly = false;
+                    DirtyAncestors(path);
+                }
+                foreach (var item in folder.Items)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (item.Folder || item.Id != 0 && !ids.Contains(item.Id)) continue;
+                    if (_linkIds.Contains(item.Id) || structural.Contains(item.Id)) dataOnly = false;
+                    writes.Remove((folder.Id, item.Id));
+                    DirtyAncestors(path);
+                    _changedFiles.Add(Path.Combine(path, item.Name));
+                }
+            }
+            // 저장되지 않은 이름·부모 조합은 파일 추가나 이동일 수 있어 목록에서 확인한다.
+            if (writes.Count > 0)
+            {
+                var unknown = writes.Select(write => write.Parent).ToHashSet();
+                foreach (var (path, folder) in _folders)
+                    if (unknown.Contains(folder.Id))
+                    {
+                        DirtyAncestors(path);
+                        dataOnly = false;
+                    }
+            }
+
+            if (!continuous) return;
+            _journal = _allowRestore = true;
+            if (dataOnly && _changedFiles.Count > 0) TryPatch(cancellation);
+
+            void Notice(string path, bool replaced)
+            {
+                if (!Within(path, root))
+                {
+                    // 같은 감시 범위의 다른 행에서 쓴 이름은 이 파일에 없을 수 있다.
+                    checkLinks = true;
+                    return;
+                }
+                if (_folders.ContainsKey(path))
+                {
+                    DirtyAncestors(path);
+                    if (replaced && HasLinks(path)) checkLinks = true;
+                    if (replaced) dataOnly = false;
+                }
+                else if (Path.GetDirectoryName(path) is { } parent)
+                {
+                    DirtyAncestors(parent);
+                    _changedFiles.Add(path);
+                    if (DirectFile(path, out var old) && old.Id != 0) ids.Add(old.Id);
+                    else checkLinks = true;
+                    if (replaced) dataOnly = false;
+                }
+            }
+        }
+
+        // 상위 경로부터 경계·ID를 대조하고, 파일 검증을 모두 마친 뒤 자식부터 차액을 올린다.
+        // 한 항목이라도 불명확하면 갱신 전 요약과 무효화 범위를 그대로 두고 일반 순회한다.
+        private void TryPatch(CancellationToken cancellation)
+        {
+            var order = _dirty.OrderBy(path => path.Length).ToArray();
+            var lengths = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in order)
+            {
+                if (!_folders.ContainsKey(path) ||
+                    owner.Inspect(path, null, cancellation) is not { IsFolder: true, Issue: null } ||
+                    !SameDirectory(path)) return;
+            }
+            foreach (var path in _changedFiles)
+            {
+                if (!DirectFile(path, out var old) ||
+                    owner.Inspect(path, null, cancellation) is not { IsFolder: false, Issue: null }) return;
+                ++counts.Lengths;
+                if (FileIdentity(path) is not { MultipleLinks: false, Length: >= 0, Id: > 0 } file ||
+                    old.Id != file.Id) return;
+                lengths.Add(path, file.Length);
+            }
+            var updates = new Dictionary<string, DiskFolder>(StringComparer.OrdinalIgnoreCase);
+            for (var i = order.Length - 1; i >= 0; --i)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var path = order[i];
+                var folder = _folders[path];
+                var items = new List<DiskItem>(folder.Items);
+                var largest = folder.Value.Largest.ToList();
+                bool changed = false, refill = false;
+                long remaining = folder.Value.Size.Bytes, added = 0;
+                var now = DateTimeOffset.UtcNow;
+                for (var index = 0; index < items.Count; ++index)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    var item = items[index];
+                    var child = Path.Combine(path, item.Name);
+                    if (!lengths.TryGetValue(child, out var bytes)) continue;
+                    changed = true;
+                    remaining -= item.Bytes;
+                    if (bytes > long.MaxValue - added) return;
+                    added += bytes;
+                    items[index] = item with { Bytes = bytes };
+                    if (largest.RemoveAll(entry => entry.Name == item.Name) > 0 && bytes < item.Bytes)
+                        refill = true;
+                    var size = item.Folder ? updates[child].Value.Size :
+                        folder.Value.Size with { Bytes = bytes, StartedUtc = now, CompletedUtc = now };
+                    Frame.Rank(largest, new(child, item.Name, item.Folder, size));
+                }
+                if (!changed || added > long.MaxValue - remaining) return;
+                // 순위에 있던 항목이 작아지면 저장된 11위 이하 후보도 파일 접근 없이 살펴본다.
+                if (refill)
+                {
+                    largest.Clear();
+                    foreach (var item in items)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (largest.Count == MaximumItems && largest[^1].Size.Bytes > item.Bytes) continue;
+                        var child = Path.Combine(path, item.Name);
+                        var size = item.Folder ? (updates.GetValueOrDefault(child) ?? _folders[child]).Value.Size :
+                            folder.Value.Size with { Bytes = item.Bytes, CompletedUtc = now };
+                        Frame.Rank(largest, new(child, item.Name, item.Folder, size));
+                    }
+                }
+                var total = folder.Value.Size with { Bytes = remaining + added, CompletedUtc = now };
+                updates.Add(path, new(folder.Id, new(true, total, largest), items));
+                lengths[path] = total.Bytes;
+            }
+            foreach (var (path, updated) in updates)
+            {
+                _folders[path] = updated;
+                owner.ForgetBranch(path);
+            }
+            _patched = updates.Count;
+            _dirty.Clear();
+            _direct = null;
+            _directPath = null;
+            _keepFile = false;
+        }
+
+        public bool Replaced(string path) => _folders.ContainsKey(path) && !SameDirectory(path);
+
+        private bool SameDirectory(string path)
+        {
+            try
+            {
+                return _folders.TryGetValue(path, out var previous) &&
+                    store.Platform.Identify(path, true) is { } current &&
+                    current.Volume == identity.Volume && current.Id == previous.Id;
+            }
+            catch (Exception error) when (IsReadError(error)) { return false; }
+        }
+
+        private bool DirectFile(string path, out DiskItem item)
+        {
+            if (Path.GetDirectoryName(path) is { } parent && _folders.TryGetValue(parent, out var previous))
+            {
+                if (_directPath != parent)
+                {
+                    _direct = previous.Items.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+                    _directPath = parent;
+                }
+                if (_direct!.TryGetValue(Path.GetFileName(path), out var found) && !found.Folder)
+                {
+                    item = found;
+                    return true;
+                }
+            }
+            item = null!;
+            return false;
+        }
+
         private void ValidateTree(CancellationToken cancellation)
         {
-            int count = 0;
+            int count = 0, directories = 0;
             var fileOwners = new Dictionary<ulong, string>();
             foreach (var (path, folder) in _folders)
             {
                 cancellation.ThrowIfCancellationRequested();
                 long total = 0;
-                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var names = new Dictionary<string, DiskItem>(StringComparer.OrdinalIgnoreCase);
                 foreach (var item in folder.Items)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     if (++count > DiskStore.EntryLimit || item is null || string.IsNullOrEmpty(item.Name) ||
-                        item.Name is "." or ".." || Path.GetFileName(item.Name) != item.Name ||
-                        !names.Add(item.Name) || item.Bytes < 0 || item.Bytes > long.MaxValue - total ||
+                        item.Name is "." or ".." || item.Name.Contains(':') || Path.GetFileName(item.Name) != item.Name ||
+                        !names.TryAdd(item.Name, item) || item.Bytes < 0 || item.Bytes > long.MaxValue - total ||
                         item.Folder && (!_folders.TryGetValue(Path.Combine(path, item.Name), out var child) ||
                             child.Id != item.Id || child.Value.Size.Bytes != item.Bytes))
                         throw new InvalidDataException();
-                    if (!item.Folder)
+                    if (item.Folder) ++directories;
+                    else
                     {
-                        if (item.MultipleLinks || item.Id == 0) MarkLinked(path);
-                        else if (!fileOwners.TryAdd(item.Id, path))
+                        if (item.MultipleLinks || item.Id == 0)
                         {
+                            _linkIds.Add(item.Id);
+                            MarkLinked(path);
+                        }
+                        if (item.Id != 0 && !fileOwners.TryAdd(item.Id, path))
+                        {
+                            _linkIds.Add(item.Id);
                             MarkLinked(fileOwners[item.Id]);
                             MarkLinked(path);
                         }
                     }
                     total += item.Bytes;
                 }
-                if (total != folder.Value.Size.Bytes || folder.Value.Largest.Count > MaximumItems ||
+                if (total != folder.Value.Size.Bytes || folder.Value.Largest.Count != Math.Min(MaximumItems, names.Count) ||
                     folder.Value.Largest.Any(item => item is null || item.Size is null ||
-                        !names.Contains(item.Name) || Path.Combine(path, item.Name) != item.Path))
+                        !names.TryGetValue(item.Name, out var match) || match.Name != item.Name ||
+                        match.Folder != item.IsFolder || match.Bytes != item.Size.Bytes ||
+                        Path.Combine(path, item.Name) != item.Path))
                     throw new InvalidDataException();
             }
+            if (directories != _folders.Count - 1 || _folders[root].Id != identity.Id)
+                throw new InvalidDataException();
         }
 
         // 이름 하나에만 쓰기 알림이 와도 동일 파일을 가리키는 다른 이름과 그 조상을 다시 본다.
@@ -126,13 +325,23 @@ public sealed partial class ExplorerFolderSizeService
         public bool HasLinks(string path) => _linked.Contains(path);
         public bool RequiresRead(string path) => HasLinks(path) || _dirty.Contains(path);
         public bool RequiresRead(string parent, ExplorerSizedItem item) =>
-            item.IsFolder ? RequiresRead(item.Path) : HasLinks(parent) || _changedFiles.Contains(item.Path);
+            item.IsFolder ? RequiresRead(item.Path) : _journal || HasLinks(parent) || _changedFiles.Contains(item.Path);
+
+        // 구조 변경 시에도 원래 이름과 파일 ID가 저널에서 흔들리지 않은 직계 파일은 다시 열지 않는다.
+        // 변경된 별칭은 위에서 ID별로 제외했다. ID가 없거나 목록의 길이가 다른 항목은 직접 확인한다.
+        public ExplorerSizeIdentity? UnchangedFile(ExplorerSizeEntry entry)
+        {
+            if (!_journal || _changedFiles.Contains(entry.Path) || !DirectFile(entry.Path, out var old) ||
+                old.Id == 0 || entry.Length is { } listed && listed != old.Bytes)
+                return null;
+            return new(identity.Volume, old.Id, old.Bytes, old.MultipleLinks);
+        }
 
         public void Retry()
         {
             // 첫 시도의 직계 요약과 최초 USN은 유지한다. 감시가 무효화한 경로를 디스크에서 다시
             // 덮지 않고 두 번째 순회로 대체한 뒤, 안정된 전체 결과만 한 번 저장한다.
-            _allowRestore = _keepFile = false;
+            _journal = _allowRestore = _keepFile = false;
             _entries = _characters = 0;
             _direct = null;
             _directPath = null;
@@ -201,16 +410,11 @@ public sealed partial class ExplorerFolderSizeService
 
         public Snapshot? Restore(string path, SizeScope? scope)
         {
-            if (!_allowRestore || Mode is not ("Journal" or "Metadata") || _dirty.Contains(path) ||
+            if (!_allowRestore || (!_journal && Mode != "Metadata") || _dirty.Contains(path) ||
                 !_folders.TryGetValue(path, out var folder)) return null;
-            try
-            {
-                if (store.Platform.Identify(path, true) is not { } actual ||
-                    actual.Volume != identity.Volume || actual.Id != folder.Id) return null;
-            }
-            catch (Exception error) when (IsReadError(error)) { return null; }
+            if (!SameDirectory(path)) return null;
 
-            counts.Reused += string.Equals(root, path, StringComparison.OrdinalIgnoreCase) ? _folders.Count : 1;
+            counts.Reused += string.Equals(root, path, StringComparison.OrdinalIgnoreCase) ? _folders.Count - _patched : 1;
             if (scope is not null) RestoreBranches(path, scope);
             return folder.Value;
         }
@@ -278,18 +482,11 @@ public sealed partial class ExplorerFolderSizeService
                 list.Add(new(item.Name, true, item.Size.Bytes, child.Id, false));
                 return;
             }
-            if (file is null && _folders.TryGetValue(path, out var previous))
+            if (file is null && !_journal && !_changedFiles.Contains(item.Path) &&
+                DirectFile(item.Path, out var old) && old.Bytes == item.Size.Bytes)
             {
-                if (_directPath != path)
-                {
-                    _direct = previous.Items.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
-                    _directPath = path;
-                }
-                if (_direct!.TryGetValue(item.Name, out var old) && !old.Folder && old.Bytes == item.Size.Bytes)
-                {
-                    list.Add(old);
-                    return;
-                }
+                list.Add(old);
+                return;
             }
             if (file is null || file.Value.MultipleLinks || file.Value.Id == 0) MarkLinked(path);
             list.Add(new(item.Name, false, item.Size.Bytes, file?.Id ?? 0, file?.MultipleLinks ?? true));
@@ -334,7 +531,8 @@ public sealed partial class ExplorerFolderSizeService
                     if (item.Folder) stack.Push(Path.Combine(path, item.Name));
             }
             if (reachable[root].Value != result) return false;
-            return store.Save(filename, new(1, identity.Volume, identity.Id, _cursor, reachable), cancellation);
+            Generation = Guid.NewGuid();
+            return store.Save(filename, new(1, identity.Volume, identity.Id, _cursor, reachable, Generation), cancellation);
         }
     }
 }

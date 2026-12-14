@@ -4,6 +4,15 @@
 
 ## 고정 원문
 
+<a id="a453-file-delta"></a>
+### A453 파일별 용량 차이 반영
+
+[원요구](requirements-completed-index.md#a453)와 [폴더 용량 계약](../features/explorer/folder-size-A448-A449.md)을 따른다. [A452](#a452-folder-restart)의 동일한 100개 가지·2,400개 파일 시험에서 종료 중 파일 하나를 키우면 폴더 열거 3회와 파일 크기 조회 24회가 발생했다. `artifacts/a453-file-delta/checkpoint.json`에 버전 판단과 대조 근거를 둔다.
+
+`r01/tests.log`의 순위 시험 입력 오류와 무관한 하드 링크로 인한 불필요한 조회를 보완했다. `local-build-verification.json`은 네이티브 엔진을 재사용한 로컬 Test·Standalone 빌드 및 8그룹 1,730시험 결과다. `check-r02/summary.json`에서 한 파일 변경 시 폴더 열거 0회·길이 조회 1회였고 이동·삭제·추가·재생성·손상 복구의 합계와 순위도 일치했다. 구조 변경에는 목록 열거가 포함된다. `upgrade/after-r02.json`은 v0.442.5 캐시 재사용, `identity-r02/`와 `live-r02/`는 폴더 교체·하드 링크·실시간 변경의 근거다.
+
+`wide-r02/`에서 한 폴더의 합성 파일 10만 개 중 하나를 8,193→0바이트로 줄였다. `old-shrink.json`의 v0.442.5는 길이 10만 회·약 19.80초, `shrink.json`의 v0.442.6은 1회·약 1.25초였다. 같은 PC에서 별도 프로세스의 집계 요청을 버전당 한 번씩 잰 값이다. 전체 합계와 상위 10개를 대조했다. `before-list`·`before-rank`, `after-list`·`after-rank`, `live-rank`는 검수 앱 종료 중 증가와 재실행 뒤 감소에 따른 6→14→6 KB, 1위 Beta→Alpha→Beta를 보여 준다. `test-restored-1.json`·`test-restored-2.json`에 Test 설정 28키 원문 복원과 정식 설정 불변을 기록했다.
+
 <a id="a452-folder-restart"></a>
 ### A452 앱 종료 중 변경된 폴더 확인
 

@@ -25,6 +25,8 @@ public sealed partial class ExplorerFolderSizeService
         public Snapshot? Complete = complete;
         public Dictionary<string, ExplorerSizedItem>? Members = members;
         public readonly bool Requested = requested;
+        public Guid SavedTree;
+        public long SavedRevision;
     }
 
     private SizeScope? PrepareWatch(string path, string? display, long refreshUntil, CancellationToken cancellation)
@@ -105,10 +107,34 @@ public sealed partial class ExplorerFolderSizeService
         private readonly Dictionary<string, bool> _dirty = new(StringComparer.OrdinalIgnoreCase);
         // 동일 핸들의 연속 쓰기는 저널에서 병합될 수 있다. 이미 감시 이벤트가 있었던 경로는
         // 메모리 LRU에서 빠지더라도 이 감시 수명 동안 오래된 디스크 값으로 대체하지 않는다.
-        private readonly HashSet<string> _touched = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (long Revision, long Structural)> _touched =
+            new(StringComparer.OrdinalIgnoreCase);
+        private long _revision;
         private bool _touchedOverflow;
         public bool CanRestore(string path) => !_touchedOverflow && !Lost &&
-            !_touched.Any(item => Within(item, path) || Within(path, item));
+            !_touched.Keys.Any(item => Within(item, path) || Within(path, item));
+
+        // 감시 범위를 여러 행이 공유하므로 한 행의 저장이 다른 행의 통지를 소비하면 안 된다.
+        // 다른 창이 파일을 교체했거나 저장·감시에 공백이 생긴 경우 이전 기준을 사용하지 않는다.
+        public void Saved(string path, Guid tree)
+        {
+            if (!owner._branches.TryGetValue(path, out var branch)) return;
+            branch.SavedTree = tree;
+            branch.SavedRevision = _revision;
+        }
+
+        public bool ChangesSince(string path, Guid tree, bool includeSiblings, Action<string, bool> notice)
+        {
+            if (tree == Guid.Empty || _touchedOverflow || Lost ||
+                !owner._branches.TryGetValue(path, out var branch) || branch.SavedTree != tree) return false;
+            foreach (var (key, value) in _touched)
+            {
+                if (value.Revision <= branch.SavedRevision || !includeSiblings && !Within(key, path)) continue;
+                notice(key, value.Structural > branch.SavedRevision);
+            }
+            return true;
+        }
+
         private bool _lost, _disposed;
         public bool Lost { get { lock (_sync) return _lost; } }
         public bool HasChanges(string path)
@@ -158,10 +184,14 @@ public sealed partial class ExplorerFolderSizeService
             }
             foreach (var (path, structural) in changes)
             {
-                if (_touched.Count < WatchChanges.PathLimit) _touched.Add(path);
+                if (_touched.Count < WatchChanges.PathLimit || _touched.ContainsKey(path))
+                {
+                    ++_revision;
+                    _touched[path] = (_revision, structural ? _revision : _touched.GetValueOrDefault(path).Structural);
+                }
                 else _touchedOverflow = true;
                 // 생성·삭제·이동만 같은 이름의 자손까지 제거한다. 하위 쓰기에 딸린 디렉터리
-                // LastWrite 알림은 그 폴더를 다시 열거하되 그대로인 자식의 집계를 유지한다.
+                // LastWrite 알림은 해당 폴더를 다시 확인하되 그대로인 자식의 집계를 유지한다.
                 if (structural) owner.ForgetSubtree(path);
                 else if (owner._branches.TryGetValue(path, out var self)) self.Complete = null;
                 var child = path;

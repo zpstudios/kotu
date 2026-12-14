@@ -14,7 +14,7 @@ public sealed partial class ExplorerFolderSizeService
         public readonly IExplorerSizePlatform Platform = platform;
         private static readonly object WriteGate = new();
 
-        public History? Begin(ExplorerFolderSizeService owner, string path, bool cold, ScanCounts counts,
+        public History? Begin(ExplorerFolderSizeService owner, string path, SizeScope? scope, bool cold, ScanCounts counts,
             CancellationToken cancellation)
         {
             try
@@ -37,7 +37,7 @@ public sealed partial class ExplorerFolderSizeService
                 var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
                 var filename = Path.Combine(directory, key + ".bin");
                 var history = new History(this, owner, path, filename, identity, counts);
-                history.Prepare(cold, cancellation);
+                history.Prepare(scope, cold, cancellation);
                 return history;
             }
             catch (Exception error) when (Recoverable(error)) { return null; }

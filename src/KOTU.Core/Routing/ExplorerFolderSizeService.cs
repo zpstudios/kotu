@@ -191,13 +191,14 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
             if (attempt != 0) history?.Retry();
             var live = scope?.Find(path);
             if (attempt == 0 && live?.Complete is null)
-                history = _store?.Begin(this, path, live is null && (scope?.CanRestore(path) ?? true),
+                history = _store?.Begin(this, path, scope, live is null && (scope?.CanRestore(path) ?? true),
                     stats, cancellation);
             var result = live?.Complete ?? history?.Restore(path, scope) ??
                 Traverse(path, initial.Attributes, scope, revision, cancellation, history, stats);
             if (scope is null || !scope.HasChanges(path))
             {
                 var saved = history?.Commit(result, cancellation) == true;
+                if (saved) scope?.Saved(path, history!.Generation);
                 _lastReuse = new(live?.Complete is not null && history is null && stats.Enumerated == 0
                     ? "Live" : history?.Mode ?? "Cold", stats.Reused, stats.Enumerated, stats.Lengths, saved);
                 return result;
@@ -236,6 +237,11 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                         }
                         else
                         {
+                            if (!frame.Replaced && history?.Replaced(frame.Path) == true)
+                            {
+                                frame.Replaced = true;
+                                ForgetSubtree(frame.Path);
+                            }
                             ++stats.Enumerated;
                             frame.Enumerator = _files.Enumerate(frame.Path).GetEnumerator();
                         }
@@ -278,7 +284,10 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                 var item = Inspect(child!.Path, child.Attributes, cancellation);
                 if (item.Issue is not null)
                     frame.Add(new(child.Path, Path.GetFileName(child.Path), item.IsFolder, Unavailable(item.Issue)));
-                else if (frame.Previous?.Members?.TryGetValue(child.Path, out var previous) == true &&
+                else if (!item.IsFolder && !frame.Replaced && history?.UnchangedFile(child) is { } saved)
+                    frame.Add(new(child.Path, Path.GetFileName(child.Path), false,
+                        new(saved.Length, ExplorerSizeStatus.Complete, new(), frame.Started, DateTimeOffset.UtcNow)), saved);
+                else if (!frame.Replaced && frame.Previous?.Members?.TryGetValue(child.Path, out var previous) == true &&
                     previous.IsFolder == item.IsFolder && history?.RequiresRead(frame.Path, previous) != true)
                     frame.Add(previous);
                 else if (!item.IsFolder)
@@ -290,17 +299,19 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                 }
                 else
                 {
-                    Snapshot? known = history?.RequiresRead(child.Path) == true ? null : scope?.Find(child.Path)?.Complete;
-                    if (_observe is null) lock (_gate)
+                    Snapshot? known = frame.Replaced || history?.RequiresRead(child.Path) == true
+                        ? null : scope?.Find(child.Path)?.Complete;
+                    if (_observe is null && !frame.Replaced) lock (_gate)
                     {
                         EnsureCurrent(revision, cancellation);
                         TryCached(child.Path, out known);
                     }
-                    known ??= history?.Restore(child.Path, scope);
+                    if (!frame.Replaced) known ??= history?.Restore(child.Path, scope);
                     if (known is { IsFolder: true })
                         frame.Add(new(child.Path, Path.GetFileName(child.Path), true, known.Size));
                     else stack.Push(new(child.Path, item.Attributes, scope?.Find(child.Path),
-                        scope is not null && stack.Count < _capacity ? 4096 >> Math.Min(5, stack.Count) : 0, history));
+                        scope is not null && stack.Count < _capacity ? 4096 >> Math.Min(5, stack.Count) : 0, history)
+                        { Replaced = frame.Replaced });
                 }
             }
             throw new InvalidOperationException("Folder traversal has no root result.");
@@ -438,7 +449,8 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
         public Dictionary<string, ExplorerSizedItem>? Members;
         public List<DiskItem>? Saved;
         public IEnumerator<ExplorerSizeEntry>? Enumerator;
-        public bool Enumerated;
+        public bool Enumerated, Replaced;
+        public DateTimeOffset Started => _started;
         public ExplorerSizeIssues Issues = new();
         private long _bytes;
         private DateTimeOffset _started = DateTimeOffset.UtcNow;
@@ -465,11 +477,16 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                 Issues = Issues.Add(new(Overflow: 1));
             }
             else _bytes += item.Size.Bytes;
-            var at = _largest.FindIndex(other => Compare(item, other) < 0);
-            if (at < 0) at = _largest.Count;
+            Rank(_largest, item);
+        }
+
+        public static void Rank(List<ExplorerSizedItem> largest, ExplorerSizedItem item)
+        {
+            var at = largest.FindIndex(other => Compare(item, other) < 0);
+            if (at < 0) at = largest.Count;
             if (at >= MaximumItems) return;
-            _largest.Insert(at, item);
-            if (_largest.Count > MaximumItems) _largest.RemoveAt(MaximumItems);
+            largest.Insert(at, item);
+            if (largest.Count > MaximumItems) largest.RemoveAt(MaximumItems);
         }
 
         private static int Compare(ExplorerSizedItem a, ExplorerSizedItem b)

@@ -299,7 +299,7 @@ public partial class ExplorerFolderSizeTests
         public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), "size-restart-" + Guid.NewGuid().ToString("N"));
         private readonly Dictionary<string, ulong> _ids = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<ulong> _linked = [];
-        private readonly List<(ulong File, ulong Parent)> _changes = [];
+        private readonly List<ExplorerSizeChange> _changes = [];
         private ulong _lastId;
         public ulong Journal = 11;
         public long First = 1;
@@ -310,21 +310,23 @@ public partial class ExplorerFolderSizeTests
             new(Files, observe: Watches.Open, platform: this, cacheDirectory: directory ?? DirectoryPath);
         private ulong Id(string path) => _ids.TryGetValue(path, out var id) ? id : _ids[path] = ++_lastId;
         public void ReplaceId(string path) => _ids[path] = ++_lastId;
+        public void ClearId(string path) => _ids[path] = 0;
+        public void MoveId(string old, string current) => _ids[current] = Id(old);
         public void Link(string file, string alias, bool linkFlag)
         {
             Files.Nodes[alias] = Files.Nodes[file];
             _ids[alias] = Id(file);
             if (linkFlag) _linked.Add(Id(file));
         }
-        public void Change(string path, string? parent = null) =>
-            _changes.Add((Id(path), Id(parent ?? Path.GetDirectoryName(path)!)));
+        public void Change(string path, string? parent = null, bool dataOnly = false) =>
+            _changes.Add(new(Id(path), Id(parent ?? Path.GetDirectoryName(path)!), dataOnly));
         public ExplorerSizeIdentity? Identify(string path, bool directory) =>
             new(7, Id(path), directory ? 0 : Files.ReadLength(path), _linked.Contains(Id(path)));
         public ExplorerSizeCursor? Query(string root) =>
             Available ? new ExplorerSizeCursor(Journal, _changes.Count + 1, First) : null;
-        public IReadOnlySet<ulong>? ReadChanges(string root, ExplorerSizeCursor previous,
+        public IReadOnlyList<ExplorerSizeChange>? ReadChanges(string root, ExplorerSizeCursor previous,
             ExplorerSizeCursor current, CancellationToken cancellation) => Lost ? null :
-            _changes.Skip((int)previous.Next - 1).SelectMany(entry => new[] { entry.File, entry.Parent }).ToHashSet();
+            _changes.Skip((int)previous.Next - 1).ToList();
         public byte[]? Protect(byte[] data) => RefuseWrites ? null : data;
         public byte[]? Unprotect(byte[] data) => data;
         public void Dispose()

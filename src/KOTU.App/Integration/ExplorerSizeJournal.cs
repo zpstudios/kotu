@@ -12,7 +12,7 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
     private const uint OpenExisting = 3, ShareAll = 7;
     private const uint QueryUsnJournal = 0x900f4, ReadUnprivilegedUsnJournal = 0x903ab;
     private const int MaxRange = 16 * 1024 * 1024;
-    private readonly record struct Change(long Usn, ulong Id, ulong Parent);
+    private readonly record struct Change(long Usn, ExplorerSizeChange Entry);
     private readonly List<Change> _records = [];
     private ulong _journalId;
     private char _drive;
@@ -54,7 +54,7 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
         return new ExplorerSizeCursor(BitConverter.ToUInt64(state), BitConverter.ToInt64(state, 16), first);
     }
 
-    public IReadOnlySet<ulong>? ReadChanges(string root, ExplorerSizeCursor previous, ExplorerSizeCursor current,
+    public IReadOnlyList<ExplorerSizeChange>? ReadChanges(string root, ExplorerSizeCursor previous, ExplorerSizeCursor current,
         CancellationToken cancellation)
     {
         // 인접 행의 저장 시각이 조금씩 다르다. 같은 범위의 기록은 한 번만 읽고 각 시작점에서 자른다.
@@ -88,13 +88,12 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
                 if (!committed) _records.RemoveRange(restore, _records.Count - restore);
             }
         }
-        var affected = new HashSet<ulong>();
+        var affected = new List<ExplorerSizeChange>();
         foreach (var change in _records)
         {
             cancellation.ThrowIfCancellationRequested();
             if (change.Usn < start) continue;
-            affected.Add(change.Id);
-            affected.Add(change.Parent);
+            affected.Add(change.Entry);
         }
         return affected;
     }
@@ -122,10 +121,15 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
                 if (size < 60 || size > used - pos || BitConverter.ToUInt16(buffer, pos + 4) != 2) return false;
                 long usn = BitConverter.ToInt64(buffer, pos + 24);
                 if (usn < from || usn >= next) return false;
-                // 비관리자 기록은 이름이 없을 수 있으므로 파일 ID와 양쪽 부모 ID로만 대조한다.
+                // 비관리자 기록은 이름이 없을 수 있다. ID 쌍과 원인을 보존해 이동 양쪽과 쓰기를 구분한다.
                 if (usn < stop)
-                    _records.Add(new(usn, BitConverter.ToUInt64(buffer, pos + 8),
-                        BitConverter.ToUInt64(buffer, pos + 16)));
+                {
+                    const uint data = 0x7, basicInfo = 0x8000, close = 0x80000000;
+                    uint reason = BitConverter.ToUInt32(buffer, pos + 40);
+                    bool dataOnly = (reason & data) != 0 && (reason & ~(data | basicInfo | close)) == 0;
+                    _records.Add(new(usn, new(BitConverter.ToUInt64(buffer, pos + 8),
+                        BitConverter.ToUInt64(buffer, pos + 16), dataOnly)));
+                }
                 pos += size;
             }
             from = next;
