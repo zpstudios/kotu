@@ -13,6 +13,10 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 드라이브·UNC 공유 경계, 다른 창, 잘못된 값, 정렬과 재스캔을 포함해 로컬 8그룹 1,738시험을 통과했다. Test와 Standalone의 빌드 플래그·시작점은 `local-build-verification.json`에 남겼다. 네이티브 의존성 재사용은 로컬 검증에만 적용했다.
 
+[v0.442.7](https://github.com/zpstudios/kotu/releases/tag/v0.442.7) 제품 `843758724251f56b6daf0f4718a031cb1fd35f49`의 [build](https://github.com/zpstudios/kotu/actions/runs/49253440764)와 [release](https://github.com/zpstudios/kotu/actions/runs/49253440839)에서 각각 8그룹 1,738시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록과 Setup·Full·Delta·피드 3개 해시를 확인했다.
+
+기존 앱에서 열린 파일이 없음을 확인하고 정상 종료했다. 종료 시 바뀐 창 크기와 위치 네 값을 보존했다. `official-first-0.jpg`·`official-versions.json`·`official-restart-0.jpg`에서 정식판 두 번의 실행과 현재·최신 버전 일치를 확인했다. `installed-release-after-restart.json`에서 패키지 1,188파일·451,445,735바이트와 도우미 두 경로가 일치했다. 시작 오류 로그가 없고 설치 직전 설정 52키 중 업데이트 확인 시각만 바뀌었다.
+
 <a id="a453-file-delta"></a>
 ### A453 파일별 용량 차이 반영
 
@@ -105,6 +109,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.6 교체 전 설치·설정 백업 | `artifacts/a454-view-mode/pre-update-backup/`의 1,189파일·451,450,496바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.7.json`에 설치 직전 검증을 기록했다. |
 | v0.442.5 교체 전 설치·설정 백업 | `artifacts/a453-file-delta/pre-update-backup/`의 1,189파일·451,443,163바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.6.json`에 설치 직전 검증을 기록했다. |
 | v0.442.4 교체 전 설치·설정 백업 | `artifacts/a452-folder-restart/pre-update-backup/`의 1,189파일·451,411,933바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.5.json`에 설치 직전 검증을 기록했다. |
 | v0.442.3 교체 전 설치·설정 백업 | `artifacts/a451-folder-cache/pre-update-backup/`의 1,189파일·451,399,135바이트, `backup-coverage.json`과 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.4.json`에 설치 직전 검증을 기록했다. 이전 보호 자료 14개의 메타데이터를 대조했다. |
