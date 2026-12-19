@@ -88,8 +88,10 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     // 파일은 기존 스캔 값, 폴더는 가시행의 백그라운드 계산 결과만 투영한다.
     private ExplorerFolderSize? _folderSize;
     private bool _folderSizeCalculating;
+    // Size 슬롯의 왼쪽 간격 8 DIP를 빼고 72 DIP 미만일 때만 축약한다. 요약은 행 전체를 쓴다.
+    private bool CompactFolderSize => !_narrowList && _listWidths[(int)ExplorerColumnLayout.Column.Size] < 80;
     public string ListSize => IsFolder
-        ? _folderSizeCalculating ? "Calculating…" : _folderSize is { } size ? ExplorerFolderSizeText.Size(size) : ""
+        ? _folderSizeCalculating ? "Calculating…" : _folderSize is { } size ? ExplorerFolderSizeText.ListSize(size, CompactFolderSize) : ""
         : ExplorerListing.FormatSize(Entry.Size);
     public string ListSizeTooltip => !_listColumns.SizeVisible || !IsFolder ? "" : _folderSizeCalculating
         ? "Calculating the size of files in this folder and its subfolders."
@@ -149,9 +151,12 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     internal void SetListColumns(bool narrow, ExplorerColumnLayout columns, double[] widths)
     {
         if (_narrowList == narrow && _listColumns == columns && _listWidths.SequenceEqual(widths)) return;
+        var wasCompact = CompactFolderSize;
         _narrowList = narrow;
         _listColumns = columns;
         _listWidths = widths;
+        if (_folderSize is not null && wasCompact != CompactFolderSize)
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ListSize)));
         foreach (var name in new[] { nameof(ListSummaryVisibility), nameof(ListSummary),
             nameof(ListNameSpan), nameof(ListSizeWidth), nameof(ListTypeWidth), nameof(ListModifiedWidth),
             nameof(ListCreatedWidth), nameof(ListRowHeight), nameof(ListSizeVisibility), nameof(ListTypeVisibility),

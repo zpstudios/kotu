@@ -298,6 +298,7 @@
                                   ToolTipService.ToolTip="Online-only file — preview needs a download" />
                         <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowSizeText" Margin="8,0,0,0" Grid.Column="3" Text="{x:Bind ListSize, Mode=OneWay}" FontSize="12"
                                    ToolTipService.ToolTip="{x:Bind ListSizeTooltip, Mode=OneWay}"
+                                   AutomationProperties.HelpText="{x:Bind ListSizeTooltip, Mode=OneWay}"
                                    Visibility="{x:Bind ListSizeVisibility, Mode=OneWay}"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" TextAlignment="Right" />
                         <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowTypeText" Margin="8,0,0,0" Grid.Column="4" Text="{x:Bind ListType}" FontSize="12"
@@ -316,6 +317,7 @@
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <TextBlock appearance:LiveDesign.Managed="True" x:Name="RowSummaryText" Grid.Column="2" Grid.Row="1" Grid.ColumnSpan="6"
                                    ToolTipService.ToolTip="{x:Bind ListSummaryTooltip, Mode=OneWay}"
+                                   AutomationProperties.HelpText="{x:Bind ListSummaryTooltip, Mode=OneWay}"
                                    Text="{x:Bind ListSummary, Mode=OneWay}" FontSize="11" Opacity="0.65"
                                    Visibility="{x:Bind ListSummaryVisibility, Mode=OneWay}"
                                    TextTrimming="CharacterEllipsis" />

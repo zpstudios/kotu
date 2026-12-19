@@ -4,6 +4,13 @@
 
 ## 고정 원문
 
+<a id="a455-folder-display"></a>
+### A455 폴더 용량 표시와 OneDrive 부분 집계 확인
+
+[원요구](requirements-completed-index.md#a455)와 [집계 기준](../features/explorer/folder-size-A448-A449.md)을 따른다. `artifacts/a455-folder-display/checkpoint.json`에 v0.442.8 선택과 검수 범위를 남겼다. Windows가 알려 준 바탕 화면 경로의 속성과 태그를 [클라우드 상태 API](https://learn.microsoft.com/en-us/windows/win32/api/cfapi/nf-cfapi-cfgetplaceholderstatefromattributetag)로 확인했다. 현재는 폴더 자체에 클라우드 표식과 ReparsePoint가 있어 이 속성으로 요청하면 조회 불가다. 하위 목록과 원본을 열지 않았다. [A454 첨부](#a454-view-mode)의 과거 부분 합계에서 어떤 항목이 빠졌는지는 특정할 수 없다.
+
+로컬 8그룹 1,747시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다. 화면 도구 초기화 실패로 별도 WinUI 검수판에만 `Size455Test.cs`를 넣고 실제 탐색기 목록을 렌더링했다. `before3`와 `after4`에서 같은 합성 폴더 6개를 기본·축소·좁은 요약·복원으로 비교했다. 기본 열의 810.7 MB와 255.2 KB 부분 문구가 잘리던 현상을 재현했다. 수정 뒤 24개 표시 모두 잘림이 없고 툴팁과 접근성 설명이 일치했다. 850,080,563바이트와 Offline 시험 항목 2건의 제외를 확인했다. 실제 마우스 호버와 화면 읽기 프로그램의 음성 출력은 미관측이다.
+
 <a id="a454-view-mode"></a>
 ### A454 하위 폴더에 들어갈 때 목록 보기 유지
 
