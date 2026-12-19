@@ -11,6 +11,10 @@
 
 로컬 8그룹 1,747시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다. 화면 도구 초기화 실패로 별도 WinUI 검수판에만 `Size455Test.cs`를 넣고 실제 탐색기 목록을 렌더링했다. `before3`와 `after4`에서 같은 합성 폴더 6개를 기본·축소·좁은 요약·복원으로 비교했다. 기본 열의 810.7 MB와 255.2 KB 부분 문구가 잘리던 현상을 재현했다. 수정 뒤 24개 표시 모두 잘림이 없고 툴팁과 접근성 설명이 일치했다. 850,080,563바이트와 Offline 시험 항목 2건의 제외를 확인했다. 실제 마우스 호버와 화면 읽기 프로그램의 음성 출력은 미관측이다.
 
+[v0.442.8](https://github.com/zpstudios/kotu/releases/tag/v0.442.8) 제품 `675d87bc9d3c00966dc96c23e25ef64725d28472`의 [build](https://github.com/zpstudios/kotu/actions/runs/50499709266)와 [release](https://github.com/zpstudios/kotu/actions/runs/50499709185)에서 각각 8그룹 1,747시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록과 Setup·Full·Delta·피드 3개 해시를 확인했다.
+
+실행 중인 코투가 없는 상태에서 백업·재대조 후 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,446,759바이트, 도우미 두 경로가 일치했다. 시작 오류 로그가 없고 설정 52키 중 업데이트 확인 시각만 바뀌었다. 화면 도구의 `CreateProcessWithLogonW failed: 3` 오류로 정식 앱 화면과 두 번째 실행은 확인하지 않았다.
+
 <a id="a454-view-mode"></a>
 ### A454 하위 폴더에 들어갈 때 목록 보기 유지
 
@@ -116,6 +120,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.7 교체 전 설치·설정 백업 | `artifacts/a455-folder-display/pre-update-backup/`의 1,189파일·451,451,004바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.8.json`에 설치 직전 검증을 기록했다. |
 | v0.442.6 교체 전 설치·설정 백업 | `artifacts/a454-view-mode/pre-update-backup/`의 1,189파일·451,450,496바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.7.json`에 설치 직전 검증을 기록했다. |
 | v0.442.5 교체 전 설치·설정 백업 | `artifacts/a453-file-delta/pre-update-backup/`의 1,189파일·451,443,163바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.6.json`에 설치 직전 검증을 기록했다. |
 | v0.442.4 교체 전 설치·설정 백업 | `artifacts/a452-folder-restart/pre-update-backup/`의 1,189파일·451,411,933바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.5.json`에 설치 직전 검증을 기록했다. |
