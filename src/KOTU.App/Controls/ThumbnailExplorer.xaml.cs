@@ -1,5 +1,5 @@
 using Microsoft.UI.Xaml.Controls.Primitives;
-using System.Collections.ObjectModel;
+using KOTU.Core.Collections;
 using System.Text;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Text;
@@ -169,7 +169,7 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// 목록을 돈다: 가상화 뒤에는 컨테이너가 화면 분량뿐이라 순회 결과가 스크롤 위치에 따라
     /// 달라지지만, 이 목록은 화면 밖 항목까지 전부 들고 있다.
     /// </summary>
-    private readonly ObservableCollection<ExplorerEntryVm> _vms = [];
+    private readonly InitialBatchCollection<ExplorerEntryVm> _vms = [];
 
     /// <summary>
     /// A233: 텍스트 프리뷰 읽기 전용 풀 — ExplorerPane._fetchPool과 같은 규칙(A194: 항목별

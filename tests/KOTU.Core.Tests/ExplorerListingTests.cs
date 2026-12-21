@@ -71,6 +71,83 @@ public class ExplorerListingTests : IDisposable
         Assert.Equal(3, ExplorerListing.List(_dir, [".jpg"], maxItems: 3).Count);
     }
 
+    [Fact]
+    public void Single_pass_keeps_stable_directory_first_top_items_even_when_first_matches_arrive_last()
+    {
+        var z = Make("z", folder: true);
+        var a = Make("A", folder: true);
+        // 같은 이름의 대소문자 동률과 상한 경계를 Windows에서도 재현한다.
+        File.WriteAllText(Path.Combine(z, "same.JPG"), "longer");
+        File.WriteAllText(Path.Combine(a, "Same.jpg"), "x");
+        FileSystemInfo[] input =
+        [
+            new FileInfo(Make("z.jpg")), new FileInfo(Make("00.bin")),
+            new FileInfo(Path.Combine(z, "same.JPG")), new DirectoryInfo(z),
+            new FileInfo(Path.Combine(a, "Same.jpg")), new FileInfo(Make("A.jpg")), new DirectoryInfo(a)
+        ];
+        var expected = input.Where(item => item is DirectoryInfo ||
+                item.Extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(item => item is DirectoryInfo)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        for (var limit = 1; limit <= input.Length; ++limit)
+        {
+            var enumerations = 0;
+            IEnumerable<FileSystemInfo> Scan()
+            {
+                ++enumerations;
+                foreach (var item in input) yield return item;
+            }
+            var result = ExplorerListing.SelectEntries(Scan(), [".jpg"], limit, false, default);
+            Assert.Equal(1, enumerations);
+            Assert.Equal(expected.Take(limit).Select(item => item.FullName), result.Select(item => item.Path));
+            for (var i = 0; i < result.Count; ++i)
+            {
+                var item = expected[i];
+                Assert.Equal(item is DirectoryInfo, result[i].IsFolder);
+                Assert.Equal(item.Attributes, result[i].Attributes);
+                Assert.Equal(item is FileInfo file ? file.Length : 0, result[i].Size);
+                Assert.Equal(item.CreationTime, result[i].Created);
+                Assert.Equal(item.LastWriteTime, result[i].Modified);
+            }
+        }
+    }
+
+    [Fact]
+    public void Sparse_matches_preserve_limits_and_wildcard_without_allocating_for_requested_maximum()
+    {
+        for (var i = 0; i < 24; ++i) Make($"{i:D3}.tmp");
+        Make("one.JPG");
+        Assert.Equal("one.JPG", Assert.Single(ExplorerListing.List(_dir, [".jpg"], int.MaxValue)).Name);
+        Assert.Equal("000.tmp", Assert.Single(ExplorerListing.List(_dir, ExplorerListing.AllFiles, 1)).Name);
+        Assert.Empty(ExplorerListing.List(_dir, [".pdf"]));
+        Assert.Empty(ExplorerListing.List(_dir, ExplorerListing.AllFiles, 0));
+    }
+
+    [Fact]
+    public void Cancellation_precedes_open_and_disposes_a_running_scan_without_publishing_partial_items()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var item = new FileInfo(Make("a.jpg"));
+        var disposed = false;
+        IEnumerable<FileSystemInfo> Scan()
+        {
+            try
+            {
+                yield return item;
+                cancellation.Cancel();
+                yield return item;
+                throw new InvalidOperationException("The cancelled scan should stop enumerating.");
+            }
+            finally { disposed = true; }
+        }
+        Assert.Equal(cancellation.Token, Assert.Throws<OperationCanceledException>(() =>
+            ExplorerListing.SelectEntries(Scan(), [".jpg"], 1, false, cancellation.Token)).CancellationToken);
+        Assert.True(disposed);
+        Assert.Equal(cancellation.Token, Assert.Throws<OperationCanceledException>(() =>
+            ExplorerListing.List(Path.Combine(_dir, "missing"), ExplorerListing.AllFiles,
+                cancellation: cancellation.Token)).CancellationToken);
+    }
+
     // ---------- 숨김·시스템 표시 (A160) ----------
     // 숨김/시스템 속성은 윈도우 전용이고 CI(build.yml)가 windows-latest에서 dotnet test를 돌린다.
 

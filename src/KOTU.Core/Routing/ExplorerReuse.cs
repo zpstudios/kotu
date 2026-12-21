@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using KOTU.Core.Collections;
 using KOTU.Core.Threading;
 
 namespace KOTU.Core.Routing;
@@ -24,6 +25,15 @@ public static class ExplorerReuse
         IReadOnlyList<ExplorerListing.Entry> entries, Func<T, ExplorerListing.Entry> entryOf,
         Func<T, bool> isAlive, Func<ExplorerListing.Entry, T> create, Action<T> invalidate) where T : class
     {
+        if (target.Count == 0 && entries.Count >= InitialBatchCollection<T>.Threshold &&
+            target is InitialBatchCollection<T> empty)
+        {
+            // VM 초기화 도중 실패해도 일부 행만 관측되는 일이 없도록 먼저 전부 준비한다.
+            var initial = new T[entries.Count];
+            for (var i = 0; i < initial.Length; i++) initial[i] = create(entries[i]);
+            empty.FillInitial(initial);
+            return (0, initial.Length, 0);
+        }
         var previous = new Dictionary<ExplorerListing.Entry, T>(ReferenceEqualityComparer.Instance);
         foreach (var item in target)
             if (isAlive(item)) previous.Add(entryOf(item), item);

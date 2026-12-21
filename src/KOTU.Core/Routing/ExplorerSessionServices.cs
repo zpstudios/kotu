@@ -44,7 +44,8 @@ public sealed class ExplorerSessionServices(Func<Action, bool> enqueue, Func<boo
 
     public Task<IReadOnlyList<ExplorerListing.Entry>> ScanAsync(string folder,
         IReadOnlyList<string> extensions, bool includeHidden, CancellationToken cancellation) =>
-        Worker.Run(_ => ExplorerListing.List(folder, extensions, includeHidden: includeHidden), cancellation);
+        Worker.Run(ctx => ExplorerListing.List(folder, extensions, includeHidden: includeHidden,
+            cancellation: ctx.Cancellation), cancellation);
 
     public Task<string> ExistingAncestorAsync(string folder, CancellationToken cancellation) =>
         Worker.Run(ctx => PathProbe.ExistingAncestor(folder, ctx.Cancellation), cancellation);

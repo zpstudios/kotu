@@ -465,7 +465,7 @@
 | <a id="a455"></a>A455 | 완료 | [부분 집계 표시](../features/explorer/folder-size-A448-A449.md) · [v0.442.8 검증·설치](evidence-index.md#a455-folder-display) | 2026-12-19 “1번 하자. 최대한 알아서 할 수 있는 선까지 진행하도록.” [A454](#a454)의 첨부에서 폴더 용량과 부분 집계 문구가 잘리는 문제 및 OneDrive 부분 집계 원인 확인을 선택했다. |
 | <a id="a456"></a>A456 | 완료 | [압축 화면](../features/compression/archive-multiselect.md) · [v0.442.9 검증·설치](evidence-index.md#a456-archive-header) | 2026-12-21 “파일 1개를 가지고 있는 압축 파일을 연 상태인데, 압축파일이 열려있다는 사실이 직관적으로 와닿지 않네.” 한 파일이 든 ZIP 목록 화면을 첨부했다. |
 | <a id="a457"></a>A457 | 완료 | [보호 기준](../features/explorer/request-time-cloud-guard-A399.md) · [검증](evidence-index.md#a457-cloud-access) | 2026-12-22 “차례대로 1,2,3,4 수행해.” 1번은 [후보40](#candidate-40) OneDrive 자동 접근 점검과 수정, 2번은 [A458](#a458), 3번은 [A447](#a447) 텍스트 열기 지연 개선, 4번은 [A455](#a455)·[A456](#a456) 정식 화면 검수 보완을 선택했다. |
-| <a id="a458"></a>A458 | 열림 | [남은 일](../REQUIREMENTS.md#a458) | [순차 선택](#a457) 2번. [후보41](#candidate-41)의 스트리밍 열거와 가벼운 항목 표현을 검토해 수만 개 규모의 폴더 첫 표시를 앞당긴다. |
+| <a id="a458"></a>A458 | 완료 | [목록 갱신](../features/explorer/entry-reuse-A399.md) · [전후 측정](evidence-index.md#a458-large-directory) | [순차 선택](#a457) 2번. [후보41](#candidate-41)의 스트리밍 열거와 가벼운 항목 표현을 검토해 수만 개 규모의 폴더 첫 표시를 앞당긴다. |
 
 
 <a id="candidate-results"></a>

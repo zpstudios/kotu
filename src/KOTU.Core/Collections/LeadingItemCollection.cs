@@ -6,14 +6,14 @@ namespace KOTU.Core.Collections;
 /// <summary>A read-only observable view with one fixed leading item and unchanged source ordering.</summary>
 public sealed class LeadingItemCollection<T> : ReadOnlyObservableCollection<object> where T : class
 {
-    private readonly ObservableCollection<object> _view;
+    private readonly InitialBatchCollection<object> _view;
     private readonly ObservableCollection<T> _source;
     private readonly object _leading;
 
     public LeadingItemCollection(object leading, ObservableCollection<T> source)
-        : this(new ObservableCollection<object>(), leading, source) { }
+        : this(new InitialBatchCollection<object>(), leading, source) { }
 
-    private LeadingItemCollection(ObservableCollection<object> view, object leading, ObservableCollection<T> source)
+    private LeadingItemCollection(InitialBatchCollection<object> view, object leading, ObservableCollection<T> source)
         : base(view)
     {
         _view = view;
@@ -25,6 +25,12 @@ public sealed class LeadingItemCollection<T> : ReadOnlyObservableCollection<obje
 
     private void ResetView()
     {
+        // 부모만 보이는 로딩 상태에서 각 파일을 다시 개별 Add로 중계하지 않는다.
+        if (_view.Count <= 1 && _source.Count >= InitialBatchCollection<T>.Threshold)
+        {
+            _view.FillInitial(_source, _leading);
+            return;
+        }
         _view.Clear();
         _view.Add(_leading);
         foreach (var item in _source) _view.Add(item);

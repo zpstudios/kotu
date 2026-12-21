@@ -48,29 +48,53 @@ public static class ExplorerListing
     /// (KOTU.Core는 UI·설정 주입에 비의존).
     /// </summary>
     public static IReadOnlyList<Entry> List(
-        string folder, IReadOnlyList<string> extensions, int maxItems = 10000, bool includeHidden = false)
+        string folder, IReadOnlyList<string> extensions, int maxItems = 10000, bool includeHidden = false,
+        CancellationToken cancellation = default)
     {
-        var info = new DirectoryInfo(folder);
-        var result = new List<Entry>();
+        cancellation.ThrowIfCancellationRequested();
+        if (maxItems <= 0) return [];
+        return SelectEntries(new DirectoryInfo(folder).EnumerateFileSystemInfos(), extensions, maxItems,
+            includeHidden, cancellation);
+    }
 
-        foreach (var d in info.EnumerateDirectories()
-                     .Where(d => ShouldShow(d.Attributes, includeHidden))
-                     .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+    // 최소 힙의 맨 앞에 표시 순서상 가장 뒤인 항목을 둔다. 동률은 기존 OrderBy처럼 열거 순서를 유지한다.
+    private static readonly IComparer<(bool Folder, string Name, long Order)> LastFirst =
+        Comparer<(bool Folder, string Name, long Order)>.Create(static (a, b) =>
         {
-            if (result.Count >= maxItems) return result;
-            result.Add(new Entry(d.FullName, d.Name, true, 0, d.LastWriteTime, d.CreationTime,
-                Attributes: d.Attributes));
+            var kind = a.Folder.CompareTo(b.Folder);
+            if (kind != 0) return kind;
+            var name = StringComparer.OrdinalIgnoreCase.Compare(b.Name, a.Name);
+            return name != 0 ? name : b.Order.CompareTo(a.Order);
+        });
+
+    internal static IReadOnlyList<Entry> SelectEntries(IEnumerable<FileSystemInfo> items,
+        IReadOnlyList<string> extensions, int maxItems, bool includeHidden, CancellationToken cancellation)
+    {
+        // 전체 폴더를 한 번만 읽고 상한 안의 후보만 보관한다. 작은 폴더에 상한만큼 미리 할당하지 않는다.
+        var retained = new PriorityQueue<FileSystemInfo, (bool Folder, string Name, long Order)>(LastFirst);
+        long order = 0;
+        foreach (var item in items)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!ShouldShow(item.Attributes, includeHidden)) continue;
+            var folder = item is DirectoryInfo;
+            if (!folder && !MatchesExtension(item.Name, extensions)) continue;
+            var key = (Folder: folder, Name: item.Name, Order: order++);
+            if (retained.Count < maxItems) retained.Enqueue(item, key);
+            else retained.EnqueueDequeue(item, key);
         }
 
-        foreach (var f in info.EnumerateFiles()
-                     .Where(f => ShouldShow(f.Attributes, includeHidden) && MatchesExtension(f.Name, extensions))
-                     .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+        cancellation.ThrowIfCancellationRequested();
+        var result = new Entry[retained.Count];
+        while (retained.TryDequeue(out var candidate, out var priority))
         {
-            if (result.Count >= maxItems) return result;
-            result.Add(new Entry(f.FullName, f.Name, false, f.Length, f.LastWriteTime, f.CreationTime,
-                IsCloudPlaceholder(f.Attributes), f.Attributes)); // 열거한 속성 스냅샷 재사용
+            cancellation.ThrowIfCancellationRequested();
+            // 디렉터리 열거에서 얻은 메타데이터를 그대로 사용한다. 별도 속성 조회나 원본 열기 없음.
+            var attributes = candidate.Attributes;
+            result[retained.Count] = new Entry(candidate.FullName, priority.Name, priority.Folder,
+                candidate is FileInfo file ? file.Length : 0, candidate.LastWriteTime, candidate.CreationTime,
+                !priority.Folder && IsCloudPlaceholder(attributes), attributes);
         }
-
         return result;
     }
 

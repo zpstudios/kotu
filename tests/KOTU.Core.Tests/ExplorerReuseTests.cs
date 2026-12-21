@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.ComponentModel;
+using KOTU.Core.Collections;
 using KOTU.Core.Routing;
 using KOTU.Core.Threading;
 using Xunit;
@@ -86,6 +88,74 @@ public sealed class ExplorerReuseTests
         Assert.Equal(0, pending.PathCount);
         pending.MarkError(); pending.Merge(afterEdit);
         Assert.True(pending.ForceAll); // 오류로 감시자를 바꿔도 이전 경로의 무효화를 포함한다.
+    }
+
+    [Fact]
+    public void Large_initial_fill_publishes_only_complete_source_and_parent_view_then_patches_one_row()
+    {
+        var entries = Enumerable.Range(0, 10000).Select(i => Entry($"{i:D5}.txt")).ToArray();
+        var items = new InitialBatchCollection<Item>();
+        var parent = new object();
+        var view = new LeadingItemCollection<Item>(parent, items);
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        var viewEvents = new List<NotifyCollectionChangedEventArgs>();
+        var properties = new List<string?>();
+        var viewProperties = new List<string?>();
+        ((INotifyPropertyChanged)items).PropertyChanged += (_, e) => properties.Add(e.PropertyName);
+        ((INotifyPropertyChanged)view).PropertyChanged += (_, e) => viewProperties.Add(e.PropertyName);
+        items.CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(entries.Length, items.Count);
+            events.Add(e);
+        };
+        ((INotifyCollectionChanged)view).CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(entries.Length + 1, view.Count);
+            Assert.Same(parent, view[0]);
+            viewEvents.Add(e);
+        };
+        Assert.Equal((0, 10000, 0), Apply(items, entries));
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(events).Action);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(viewEvents).Action);
+        Assert.Equal(new[] { "Count", "Item[]" }, properties);
+        Assert.Equal(properties, viewProperties);
+        Assert.Equal(items.Cast<object>(), view.Skip(1));
+        Assert.Equal(entries, items.Select(item => item.Entry));
+        var first = items[0];
+        var changed = items[501];
+        events.Clear(); viewEvents.Clear();
+        Assert.Equal((10000, 0, 0), Apply(items, entries));
+        Assert.Empty(events); Assert.Empty(viewEvents);
+        entries[501] = entries[501] with { Size = 999 };
+        Assert.Equal((9999, 1, 1), Apply(items, entries));
+        Assert.Equal(NotifyCollectionChangedAction.Replace, Assert.Single(events).Action);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, Assert.Single(viewEvents).Action);
+        Assert.Equal(502, viewEvents[0].NewStartingIndex);
+        Assert.Same(first, view[1]); Assert.Same(items[501], view[502]);
+        Assert.True(changed.Requests.Token.IsCancellationRequested);
+        foreach (var item in items) item.Requests.Dispose();
+    }
+
+    [Fact]
+    public void Initial_batch_boundary_excludes_small_lists_and_nonempty_growth()
+    {
+        var entries = Enumerable.Range(0, 128).Select(i => Entry($"{i}.txt")).ToArray();
+        var items = new InitialBatchCollection<Item>();
+        var events = new List<NotifyCollectionChangedAction>();
+        items.CollectionChanged += (_, e) => events.Add(e.Action);
+        Apply(items, entries[..127]);
+        Assert.Equal(127, events.Count);
+        Assert.All(events, action => Assert.Equal(NotifyCollectionChangedAction.Add, action));
+        var first = items[0];
+        events.Clear();
+        Apply(items, entries);
+        Assert.Same(first, items[0]);
+        Assert.Equal(NotifyCollectionChangedAction.Add, Assert.Single(events));
+        foreach (var item in items) item.Requests.Dispose();
+        items.Clear(); events.Clear();
+        Apply(items, entries);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(events));
+        foreach (var item in items) item.Requests.Dispose();
     }
 
     [Fact]

@@ -4,12 +4,21 @@
 
 ## 고정 원문
 
+<a id="a458-large-directory"></a>
+### A458 대용량 폴더의 첫 목록 표시
+
+[순차 요청](requirements-completed-index.md#a458)과 [목록 갱신 기준](../features/explorer/entry-reuse-A399.md)을 따른다. `artifacts/a458-large-directory/`의 `before1`·`before2`와 `after1`·`after2`에서 전후 검수판의 동일한 WinUI 목록을 비교했다. 로컬 1바이트 텍스트 파일 24,000개에서 이름순 10,000개를 읽고 세션 정렬·중앙 목록 반영·첫 RenderTargetBitmap 완료까지 측정했다. 각각 2회 실행하고 실행별 첫 회를 제외한 전후 10회씩의 중앙값은 496.67→233.98ms(52.89% 감소)였다. 목록 반영은 264.80→34.59ms, 스캔은 62.08→48.98ms였다. 첫 회 총시간은 이전 757·711ms, 이후 705·377ms로 편차가 컸다. 첫 항목 표시와 상한 경계를 확인했다. 앱 시작·실제 클릭 지연이나 클라우드 폴더로 일반화하지 않는다.
+
+별도 검수 앱의 `grid.json`·`list-ready.json`·`second.json`·`last.json`에서 상위 폴더 행, 보기 전환 뒤 첫 항목 정보 유지, 두 번째 항목 선택과 End로 마지막 09999 선택을 확인했다. Test 설정은 원문 복원했고 정식 설정도 유지됐다. 로컬 8그룹 1,779시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다.
+
 <a id="a457-cloud-access"></a>
 ### A457 탐색 중 온라인 전용 파일 보호
 
 [순차 요청](requirements-completed-index.md#a457)과 [자동 조회 기준](../features/explorer/request-time-cloud-guard-A399.md)을 따른다. `artifacts/a457-cloud-access/`에 소스 목록·로컬 빌드·검수 자료를 남겼다. 이전에는 최신 속성 0·디렉터리를 허용했고 셸 응답 뒤 후속 조회에서 원본을 다시 요청할 수 있었다. 미리보기·선택 정보·속성별 재시도·미디어 표시의 자동 조회를 보완했다. 로컬 8그룹 1,774시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다.
 
 합성 로컬 파일의 Offline 속성을 사용했다. 별도 검수판의 `preview-0.jpg`와 `offline-final.json`, `local-final.json`에서 일반 텍스트의 본문·UTF-8과 Offline 항목의 구름 표시·본문 미노출·인코딩 빈칸을 대조했다. 정식 설정은 유지됐고 Test의 마지막 폴더를 검수 전 원문으로 복원했다. 실제 OneDrive 다운로드 유무와 A399 원제보 원인은 미확정이다.
+
+[v0.442.10](https://github.com/zpstudios/kotu/releases/tag/v0.442.10) 제품 `d4695f4a5f8b794a28816fc463b7be3c96fd8344`의 [build](https://github.com/zpstudios/kotu/actions/runs/50847336890)와 [release](https://github.com/zpstudios/kotu/actions/runs/50847336801)에서 각각 8그룹 1,774시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 백업 재대조 뒤 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,451,801바이트, 도우미 두 경로, 설정 보존과 시작 오류 로그 부재를 확인했다. 정식 앱의 초기 모듈을 접근성 트리로 확인했다. 52개 설정 중 업데이트 확인 시각만 바뀌었다.
 
 <a id="a456-archive-header"></a>
 ### A456 열린 압축 파일 표시
@@ -138,6 +147,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.9 교체 전 설치·설정 백업 | `artifacts/a457-cloud-access/pre-update-backup/`의 1,189파일·451,455,434바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.10.json`을 대조했다. |
 | v0.442.8 교체 전 설치·설정 백업 | `artifacts/a456-archive-header/pre-update-backup/`의 1,189파일·451,451,994바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.9.json`에 설치 직전 검증을 기록했다. |
 | v0.442.7 교체 전 설치·설정 백업 | `artifacts/a455-folder-display/pre-update-backup/`의 1,189파일·451,451,004바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.8.json`에 설치 직전 검증을 기록했다. |
 | v0.442.6 교체 전 설치·설정 백업 | `artifacts/a454-view-mode/pre-update-backup/`의 1,189파일·451,450,496바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.7.json`에 설치 직전 검증을 기록했다. |

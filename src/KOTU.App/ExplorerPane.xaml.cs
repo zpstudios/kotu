@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using KOTU.Core.Collections;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -174,7 +174,7 @@ public sealed partial class ExplorerPane : UserControl
     private IReadOnlyList<ExplorerListing.Entry> _display => _session.Display;
     // A345 배치 1: _display와 같은 순서·같은 개수의 뷰모델 목록(데이터 축). 조립(Fill)은 이제
     // 이 목록을 소비하고 컨테이너 Tag에 뷰모델을 건다 — 공개 API가 돌려주는 Entry 목록은 무변경.
-    private readonly ObservableCollection<ExplorerEntryVm> _displayVms = [];
+    private readonly InitialBatchCollection<ExplorerEntryVm> _displayVms = [];
     private ExplorerListing.SortKey _sortKey => _session.SortKey;
     private bool _sortDesc => _session.Descending;
     private bool _showHidden => _session.ShowHidden;

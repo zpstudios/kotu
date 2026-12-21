@@ -120,7 +120,9 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
     // 모든 행의 기하는 실체화 전에 준비하며 숨긴 열은 간격까지 함께 제거한다.
     private bool _narrowList = true;
     private ExplorerColumnLayout _listColumns = ExplorerColumnLayout.Default;
-    private double[] _listWidths = ExplorerColumnLayout.Default.Measure(800);
+    // 초기 너비는 모든 행이 읽기만 한다. 열 배치가 정해지면 화면에서 준비한 배열로 교체한다.
+    private static readonly double[] InitialListWidths = ExplorerColumnLayout.Default.Measure(800);
+    private double[] _listWidths = InitialListWidths;
     public Microsoft.UI.Xaml.Visibility ListSummaryVisibility => _narrowList
         ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     private ExplorerDetails? _listDetails;
@@ -155,6 +157,7 @@ public sealed class ExplorerEntryVm : INotifyPropertyChanged
         _narrowList = narrow;
         _listColumns = columns;
         _listWidths = widths;
+        if (PropertyChanged is null) return;
         if (_folderSize is not null && wasCompact != CompactFolderSize)
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ListSize)));
         foreach (var name in new[] { nameof(ListSummaryVisibility), nameof(ListSummary),
