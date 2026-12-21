@@ -4,6 +4,15 @@
 
 ## 고정 원문
 
+<a id="a455-a456-official"></a>
+### A455·A456 정식 앱 후속 화면 검수
+
+2026-12-22 [순차 요청 4번](requirements-completed-index.md#a457)으로 [v0.442.12 설치](#a447-text-speed) 후 별도 프로세스에서 정식 앱을 다시 열었다. [A456 압축 표시](#a456-archive-header)와 [A455 부분 합계](#a455-folder-display)의 당시 미관측 기록은 해당 버전의 사실로 보존한다. 사용자 원본 대신 `artifacts/a457-cloud-access/sample/`의 합성 자료를 사용했다. 이번 관측은 실제 OneDrive의 다운로드 발생 여부나 과거 누락 항목을 입증하지 않는다.
+
+`artifacts/a447-text-speed/`의 `archive-0.jpg`에서 압축 아이콘·Example.zip·`ZIP archive · 1 file`과 release-notes.txt 189.4 KB를 확인했다. Esc 후 좁은 목록(`sizes-0.jpg`)과 최대화한 Size 열(`wide-0.jpg`)은 Complete에 `2 KB`, Partial에 `* 1 KB`를 표시했다. 각 JSON의 접근성 설명은 2,048바이트와 1,024바이트 집계 및 온라인 전용 또는 회수 필요 항목 1건 제외를 구분한다. 창 크기를 돌리고 Complete로 이동해 목록 보기가 유지되는 것을 확인했다(`child-0.jpg`). 압축 필터에 맞는 파일은 없었다. 도구 모음의 위쪽 화살표로 돌아온 뒤 `parent-return.json`에서 같은 집계값을 확인했다.
+
+정상 종료 뒤 `final-KOTU-before.json`과 `final-KOTU-after.json`을 대조했다. 시험 경로로 바뀐 마지막 폴더만 복원하고 업데이트 확인 시각은 유지했다. 재시작한 Hardware 화면과 `final-after-restart.json`에서 검수 전 대비 52키 중 확인 시각만 바뀌고 창 기하와 나머지 설정은 유지됐다. 시작 오류 로그는 없었다. 검수판 28키의 원문 해시도 일치했다.
+
 <a id="a447-text-speed"></a>
 ### A447 한글과 Windows 개행이 있는 일반 텍스트
 
@@ -12,6 +21,8 @@
 `ui02`·`ui03`의 관측 코드 두 파일이 동일하다. 창 내부 1,344×811에서 `before2`·`before3`와 `after1`·`after2`의 준비용 한 건씩을 빼고 각 조건 6회 중앙값을 `comparison.json`에 기록했다. 한글·탭·CRLF의 네이티브 대입은 3,995.55→0ms, 첫 표시 줄 관측은 5,292.41→1,489.68ms였다. 영문·탭·CRLF는 각각 4,011.89→0ms와 5,345.18→1,286.28ms였다. 이후 한글도 최대 7,771.97ms였고 기존 영문 LF 대조군의 표시 관측도 1,182~7,604ms로 변동했다. 관측 시 편집기 포커스는 전 18/18회, 후 14/18회였다.
 
 로컬 8그룹 1,802시험, 독립 검토, 계측 없는 Test·Standalone 빌드를 통과했다. 네이티브 엔진은 로컬에서 재사용했다. 별도 검수판에서 숨김 실행·활성화 뒤 본문 클릭 전 Enter는 한글 2회와 영문 LF 1회에서 수정 표시를 확인하지 못했다. 클릭 후 한글 3만 줄은 Return·저장으로 CRLF 2바이트만 추가되고 실행 취소·재저장으로 원본 해시가 복원됐다. `initial-0.jpg`와 `korean-saved.json`·`korean-undone.json`을 따른다. 초기화 실패 검수 사본에서 WebView2 DLL 세 개가 빠진 첫 시도(`omitted-runtime.log`)는 제외했다. 다시 대조해 index.html만 제외한 사본에서 네이티브 복구와 동일한 저장·취소를 확인했다(`fallback-retry.json` 및 `fallback-saved.json`·`fallback-undone.json`). 공식 설정 유지와 Test 설정 원문 복원을 확인했다.
+
+[v0.442.12](https://github.com/zpstudios/kotu/releases/tag/v0.442.12) 제품 `3a85a237a04f92adb17a7e756fdb7def29ea3501`의 [build](https://github.com/zpstudios/kotu/actions/runs/50860070414)와 [release](https://github.com/zpstudios/kotu/actions/runs/50860070103)에서 각각 8그룹 1,802시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 백업 재대조 뒤 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,452,825바이트, 도우미 두 경로, 설정 보존과 시작 오류 로그 부재를 확인했다. 정식 앱 첫 시작에서 Hardware 화면을 확인했다. 설정 52개 중 업데이트 확인 시각만 달라졌다.
 
 <a id="a458-large-directory"></a>
 ### A458 대용량 폴더의 첫 목록 표시
@@ -158,6 +169,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.11 교체 전 설치·설정 백업 | `artifacts/a447-text-speed/pre-update-backup/`의 1,189파일·451,458,060바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.12.json`을 대조했다. |
 | v0.442.10 교체 전 설치·설정 백업 | `artifacts/a458-large-directory/pre-update-backup/`의 1,189파일·451,457,036바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.11.json`을 대조했다. |
 | v0.442.9 교체 전 설치·설정 백업 | `artifacts/a457-cloud-access/pre-update-backup/`의 1,189파일·451,455,434바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.10.json`을 대조했다. |
 | v0.442.8 교체 전 설치·설정 백업 | `artifacts/a456-archive-header/pre-update-backup/`의 1,189파일·451,451,994바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.9.json`에 설치 직전 검증을 기록했다. |
