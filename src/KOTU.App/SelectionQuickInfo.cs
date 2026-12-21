@@ -21,19 +21,19 @@ internal static class SelectionQuickInfo
     public static IReadOnlyList<ContentInfoItem> Build(ExplorerListing.Entry entry, CancellationToken cancellation) =>
         BrowseInfo.BuildVerified(entry, File.GetAttributes, BuildRichRows, BuildSafeRows, cancellation);
 
-    private static IReadOnlyList<ContentInfoItem> BuildRichRows(string path)
+    private static IReadOnlyList<ContentInfoItem> BuildRichRows(string path, Func<bool> recheck)
     {
         var name = Path.GetFileName(path);
         if (ExplorerListing.MatchesExtension(name, KOTU.Module.Image.ImageFolderNavigator.SupportedExtensions))
-            return KOTU.Module.Image.ImageQuickInfo.BuildRows(path); // 단일 빌더 — 열린 콘텐츠와 동일 출력
+            return KOTU.Module.Image.ImageQuickInfo.BuildRows(path, recheck);
         if (ExplorerListing.MatchesExtension(name, KOTU.Module.Audio.AudioModule.Extensions))
-            return KOTU.Module.Audio.AudioQuickInfo.BuildRows(path); // A327 — 오디오도 단일 빌더(같은 규칙)
+            return KOTU.Module.Audio.AudioQuickInfo.BuildRows(path, recheck);
         if (ExplorerListing.MatchesExtension(name, KOTU.Module.Video.VideoModule.Extensions))
-            return KOTU.Module.Video.VideoQuickInfo.BuildRows(path); // A328 — 영상도 단일 빌더(같은 규칙)
+            return KOTU.Module.Video.VideoQuickInfo.BuildRows(path, recheck);
         if (ExplorerListing.MatchesExtension(name, KOTU.Module.Document.DocumentModule.Extensions))
-            return KOTU.Module.Document.DocumentQuickInfo.BuildRows(path); // A329 — 문서(PDF·텍스트 갈래)
+            return KOTU.Module.Document.DocumentQuickInfo.BuildRows(path, recheck: recheck);
         if (ExplorerListing.MatchesExtension(name, KOTU.Module.Archive.ArchiveModule.Extensions))
-            return KOTU.Module.Archive.ArchiveQuickInfo.BuildRows(path);   // A329 — 압축
+            return KOTU.Module.Archive.ArchiveQuickInfo.BuildRows(path, recheck: recheck);
 
         // 담당 모듈이 없는 종류 — 파일 기본 정보만(A329에서 종류별 조각 한 행 갈래는 전부
         // 각 모듈의 단일 빌더로 흡수됐다: PDF Pages·텍스트 Encoding·zip Compression).

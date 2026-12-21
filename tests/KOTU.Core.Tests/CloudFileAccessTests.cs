@@ -63,16 +63,60 @@ public sealed class CloudFileAccessTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(0x10)]
     [InlineData(0x1000)]
     [InlineData(0x400000)]
     [InlineData(0x40000)]
-    public void Current_placeholder_disallows_content_and_requires_cached_thumbnail(int attributes)
+    public void Unknown_directory_or_recall_attributes_disallow_content(int attributes)
     {
         Assert.False(CloudFileAccess.CanReadContent("file", false, default, _ => (FileAttributes)attributes));
         var reads = 0;
         Assert.Null(CloudFileAccess.ReadLocal("file", false, default,
             () => { reads++; return "content"; }, _ => (FileAttributes)attributes));
         Assert.Equal(0, reads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Recall_while_waiting_for_storage_file_or_audio_keeps_only_cached_thumbnail(bool afterAudio)
+    {
+        var access = ThumbnailAccessPlan.Create(false, true, true);
+        var probes = 0;
+        var audio = 0;
+        FileAttributes Probe(string _) =>
+            ++probes == 1 && afterAudio ? FileAttributes.Archive : FileAttributes.Offline;
+
+        access = CloudFileAccess.RecheckThumbnail("track.mp3", access, default, Probe);
+        if (access.ReadAudio)
+        {
+            audio++;
+            access = CloudFileAccess.RecheckThumbnail("track.mp3", access, default, Probe);
+        }
+        Assert.Equal(afterAudio ? 1 : 0, audio);
+        Assert.Equal(audio + 1, probes);
+        Assert.Equal(new ThumbnailAccessPlan(true, false), access);
+        var restricted = CloudFileAccess.RecheckThumbnail("track.mp3", access, default,
+            _ => { probes++; return FileAttributes.Normal; });
+        Assert.Equal(access, restricted);
+        Assert.Equal(audio + 1, probes);
+    }
+
+    [Fact]
+    public void Rechecking_does_not_promote_retry_or_reject_available_local_cloud_file()
+    {
+        var ordinary = ThumbnailAccessPlan.Create(false, true, true);
+        var retry = ThumbnailAccessPlan.Create(true, true, true);
+        var probes = 0;
+        FileAttributes Probe(string _) { probes++; return FileAttributes.Archive | FileAttributes.ReparsePoint; }
+        Assert.Equal(ordinary, CloudFileAccess.RecheckThumbnail("local", ordinary, default, Probe));
+        Assert.Equal(retry, CloudFileAccess.RecheckThumbnail("retry", retry, default, Probe));
+        Assert.Equal(1, probes);
+        Assert.Equal(new ThumbnailAccessPlan(true, false),
+            CloudFileAccess.RecheckThumbnail("missing", ordinary, default, _ => throw new IOException()));
+        Assert.Throws<OperationCanceledException>(() =>
+            CloudFileAccess.RecheckThumbnail("retry", retry, new CancellationToken(true), Probe));
     }
 
     [Fact]

@@ -1502,7 +1502,7 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// (placeholder) 파일은 앞부분 읽기조차 하이드레이션이라 제외한다(A175 — 확장자 타일 유지).
     /// </summary>
     private static bool IsTextPreviewFile(ExplorerListing.Entry entry) =>
-        !entry.IsPlaceholder
+        BrowseInfo.CanReadContent(entry)
         && !string.Equals(Path.GetExtension(entry.Name), ".pdf", StringComparison.OrdinalIgnoreCase)
         && !KOTU.DocumentModel.OfficeTextReader.Supports(entry.Name)
         && ExplorerListing.MatchesExtension(entry.Name, KOTU.Module.Document.DocumentModule.Extensions);
@@ -1514,7 +1514,7 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// 하이드레이션(전체 다운로드)을 부를 수 있어 제외한다(A175 — 확장자 타일 그대로).
     /// </summary>
     private static bool IsAudioInfoFile(ExplorerListing.Entry entry) =>
-        !entry.IsPlaceholder
+        BrowseInfo.CanReadContent(entry)
         && ExplorerListing.MatchesExtension(entry.Name, KOTU.Module.Audio.AudioModule.Extensions);
 
     /// <summary>
@@ -1551,7 +1551,7 @@ public sealed partial class ThumbnailExplorer : UserControl
                 {
                     _previewTextRequests++;
                     text = await TextPool.Run(ctx => CloudFileAccess.ReadLocal(
-                        vm.Path, vm.Entry.IsPlaceholder, ctx.Cancellation, () => ReadTextPreview(vm.Path)), cancellation);
+                        vm.Path, !BrowseInfo.CanReadContent(vm.Entry), ctx.Cancellation, () => ReadTextPreview(vm.Path)), cancellation);
                     cancellation.ThrowIfCancellationRequested();
                 }
                 catch (OperationCanceledException) { return; }
@@ -1770,7 +1770,7 @@ public sealed partial class ThumbnailExplorer : UserControl
                 try
                 {
                     _previewShellRequests++;
-                    result = await ThumbPool.Run(ctx => RunTilePreview(entry.Path, entry.IsPlaceholder,
+                    result = await ThumbPool.Run(ctx => RunTilePreview(entry.Path, !BrowseInfo.CanReadContent(entry),
                         wantAudioInfo, target, ctx.Cancellation, automatic), cancellation);
                 }
                 catch (OperationCanceledException) { return; }
@@ -1907,28 +1907,28 @@ public sealed partial class ThumbnailExplorer : UserControl
     {
         var access = ThumbnailAccessPlan.Create(automatic,
             CloudFileAccess.CanReadContent(path, listedPlaceholder, cancellation), wantAudioInfo);
-        var cachedOnly = access.CachedOnly;
-        wantAudioInfo = access.ReadAudio;
-        if (!cachedOnly && LocalImageThumbnail.Supports(path))
+        if (!access.CachedOnly && LocalImageThumbnail.Supports(path))
         {
-            var local = LocalImageThumbnail.Read(path, listedPlaceholder, cachedOnly, target, cancellation);
+            var local = LocalImageThumbnail.Read(path, listedPlaceholder, access.CachedOnly, target, cancellation);
             if (local is not null) return new(local, null, ThumbnailOutcome.Available);
             // Attributes changed after the initial access plan: stay on the cached-only route.
-            cachedOnly = true;
+            access = new(true, false);
         }
         var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path), cancellation);
+        access = CloudFileAccess.RecheckThumbnail(path, access, cancellation);
         string? info = null;
         var audioFailed = false;
-        if (wantAudioInfo)
+        if (access.ReadAudio)
         {
             try { info = FetchAudioInfo(file, cancellation); }
             catch (OperationCanceledException) { throw; }
             catch { audioFailed = true; } // timeout이 삼켜져도 최종 miss의 재시도 자격은 낮춘다.
+            access = CloudFileAccess.RecheckThumbnail(path, access, cancellation);
         }
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var thumb = ShellFetch.WaitOrThrow(cachedOnly
+            using var thumb = ShellFetch.WaitOrThrow(access.CachedOnly
                 ? file.GetThumbnailAsync(ThumbnailMode.SingleItem, PreviewDecodeWidth, ThumbnailOptions.ReturnOnlyIfCached)
                 : file.GetThumbnailAsync(ThumbnailMode.SingleItem, PreviewDecodeWidth), cancellation, late => late?.Dispose());
             if (thumb is null || thumb.Size == 0) return new(null, info, ThumbnailOutcome.CacheMiss, audioFailed);

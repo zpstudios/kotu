@@ -4,6 +4,13 @@
 
 ## 고정 원문
 
+<a id="a457-cloud-access"></a>
+### A457 탐색 중 온라인 전용 파일 보호
+
+[순차 요청](requirements-completed-index.md#a457)과 [자동 조회 기준](../features/explorer/request-time-cloud-guard-A399.md)을 따른다. `artifacts/a457-cloud-access/`에 소스 목록·로컬 빌드·검수 자료를 남겼다. 이전에는 최신 속성 0·디렉터리를 허용했고 셸 응답 뒤 후속 조회에서 원본을 다시 요청할 수 있었다. 미리보기·선택 정보·속성별 재시도·미디어 표시의 자동 조회를 보완했다. 로컬 8그룹 1,774시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다.
+
+합성 로컬 파일의 Offline 속성을 사용했다. 별도 검수판의 `preview-0.jpg`와 `offline-final.json`, `local-final.json`에서 일반 텍스트의 본문·UTF-8과 Offline 항목의 구름 표시·본문 미노출·인코딩 빈칸을 대조했다. 정식 설정은 유지됐고 Test의 마지막 폴더를 검수 전 원문으로 복원했다. 실제 OneDrive 다운로드 유무와 A399 원제보 원인은 미확정이다.
+
 <a id="a456-archive-header"></a>
 ### A456 열린 압축 파일 표시
 

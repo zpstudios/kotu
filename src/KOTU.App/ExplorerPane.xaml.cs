@@ -1107,7 +1107,7 @@ public sealed partial class ExplorerPane : UserControl
         {
             // A352: 초판(크기·날짜) 대입은 RefreshView로 옮겼다 — 여기(CCC 호출 스택)에서
             // 뷰모델 통지 속성을 건드리면 레이아웃 사이클이 된다(아래 요약 참고).
-            if (vm.DetailRequested || vm.IsFolder || vm.IsPlaceholder) return; // A175 — 하이드레이션 유발 금지
+            if (vm.DetailRequested || !BrowseInfo.CanReadContent(vm.Entry)) return;
             var kind = InfoKindOf(vm.Name);
             if (kind == InfoKind.None) return;
             vm.DetailRequested = true;
@@ -1142,7 +1142,8 @@ public sealed partial class ExplorerPane : UserControl
                 try
                 {
                     details = await FetchPool.Run(ctx => CloudFileAccess.ReadLocal(
-                        vm.Path, vm.IsPlaceholder, ctx.Cancellation, () => FetchDetailInfo(kind, vm.Path)), cancellation);
+                        vm.Path, vm.IsPlaceholder, ctx.Cancellation,
+                        () => FetchDetailInfo(kind, vm.Path, ctx.Cancellation)), cancellation);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1182,8 +1183,15 @@ public sealed partial class ExplorerPane : UserControl
     /// 워커 스레드: 종류별 상세 조각 취득 (A155). 표시 문자열까지 여기서 확정한다 —
     /// 캐시가 완성형을 담아 재그리기에서 재조립이 없다. 실패는 호출부 catch가 빈 칸으로 삼킨다.
     /// </summary>
-    private static DetailInfo FetchDetailInfo(InfoKind kind, string path)
+    private static DetailInfo? FetchDetailInfo(InfoKind kind, string path, CancellationToken cancellation)
     {
+        // StorageFile 대기 뒤의 차단은 정보 없음과 구별해 캐시에 남기지 않는다.
+        StorageFile? GetLocalFile()
+        {
+            var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path), cancellation);
+            return CloudFileAccess.CanReadContent(path, false, cancellation) ? file : null;
+        }
+
         switch (kind)
         {
             // A199: 영상도 재생시간만 — 해상도 조각은 탈락했다(오디오와 같은 갈래로 합류.
@@ -1191,7 +1199,8 @@ public sealed partial class ExplorerPane : UserControl
             case InfoKind.Video:
             case InfoKind.Audio:
             {
-                var ticks = FetchDurationTicks(path);
+                if (GetLocalFile() is not { } file) return null;
+                var ticks = FetchDurationTicks(file, cancellation);
                 var duration = ticks > 0
                     ? ExplorerListing.FormatDuration(TimeSpan.FromTicks(ticks))
                     : string.Empty;
@@ -1204,7 +1213,8 @@ public sealed partial class ExplorerPane : UserControl
             {
                 // A180: 이미지 해상도 — 표기는 "1920x1080".
                 // 속성이 없는 파일(손상·비지원 코덱)은 조각 없이 빈 벌로 남는다.
-                var (width, height) = FetchImageSize(path);
+                if (GetLocalFile() is not { } file) return null;
+                var (width, height) = FetchImageSize(file, cancellation);
                 if (width <= 0 || height <= 0) return DetailInfo.Empty;
                 var res = $"{width}x{height}";
                 return new DetailInfo(res, "Resolution: " + res);
@@ -1215,8 +1225,8 @@ public sealed partial class ExplorerPane : UserControl
                 // PdfPane.LoadDocumentAsync와 같은 API를 동기 대기(FetchThumbnail 관용구)로 쓴다.
                 // A352 배치 3: 셸 호출은 전부 시한(ShellFetch)을 건다 — OneDrive 동기화 중 파일에서
                 // 영구 대기가 실측됐고, 워커 3칸이 그렇게 걸리면 상세 줄 전체가 조용히 멈춘다.
-                var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path));
-                var doc = ShellFetch.WaitOrThrow(Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file));
+                if (GetLocalFile() is not { } file) return null;
+                var doc = ShellFetch.WaitOrThrow(Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file), cancellation);
                 if (doc.PageCount == 0) return DetailInfo.Empty;
                 var pages = doc.PageCount == 1 ? "1 page" : $"{doc.PageCount} pages";
                 return new DetailInfo(pages, "Pages: " + doc.PageCount);
@@ -1224,7 +1234,7 @@ public sealed partial class ExplorerPane : UserControl
             case InfoKind.Zip:
             {
                 // 압축률 = 파일 크기 ÷ 원본 합(중앙 디렉터리만 읽는다 — 해제 없음). zip 한정.
-                var percent = KOTU.Module.Archive.ArchiveQuickInfo.TryGetZipCompressionPercent(path);
+                var percent = KOTU.Module.Archive.ArchiveQuickInfo.TryGetZipCompressionPercent(path, cancellation);
                 if (percent < 0) return DetailInfo.Empty;
                 return new DetailInfo(percent + "%", "Compression ratio: " + percent + "%");
             }
@@ -1245,21 +1255,19 @@ public sealed partial class ExplorerPane : UserControl
     /// <summary>워커 스레드: 셸 미디어 속성 — 재생 길이(100ns 단위 = TimeSpan 틱)를 읽는다.
     /// 없으면 0. (A6 원형 → A155에서 비디오 해상도를 얹어 FetchMediaProperties로 확장했다가
     /// A199에서 해상도 조각이 탈락하며 길이 단일 조회로 복귀.)</summary>
-    private static long FetchDurationTicks(string path)
+    private static long FetchDurationTicks(StorageFile file, CancellationToken cancellation)
     {
-        var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path)); // A352 배치 3 — 시한
         var props = ShellFetch.WaitOrThrow(
-            file.Properties.RetrievePropertiesAsync(["System.Media.Duration"]));
+            file.Properties.RetrievePropertiesAsync(["System.Media.Duration"]), cancellation);
         return props.TryGetValue("System.Media.Duration", out var d) && d is ulong u ? (long)u : 0L;
     }
 
     /// <summary>워커 스레드: 이미지 픽셀 치수 (A180 — FetchDurationTicks와 같은 셸 속성 관용구,
     /// 키만 이미지용 System.Image.*다. ImageViewerView의 System.Image.BitDepth 조회와 같은 계열). 없으면 0.</summary>
-    private static (int Width, int Height) FetchImageSize(string path)
+    private static (int Width, int Height) FetchImageSize(StorageFile file, CancellationToken cancellation)
     {
-        var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path)); // A352 배치 3 — 시한
         var props = ShellFetch.WaitOrThrow(file.Properties.RetrievePropertiesAsync(
-            ["System.Image.HorizontalSize", "System.Image.VerticalSize"]));
+            ["System.Image.HorizontalSize", "System.Image.VerticalSize"]), cancellation);
         var width = props.TryGetValue("System.Image.HorizontalSize", out var w) && w is uint uw ? (int)uw : 0;
         var height = props.TryGetValue("System.Image.VerticalSize", out var h) && h is uint uh ? (int)uh : 0;
         return (width, height);
@@ -1288,7 +1296,8 @@ public sealed partial class ExplorerPane : UserControl
         {
             try
             {
-                var png = await FetchPool.Run(_ => FetchThumbnail(vm.Path, vm.IsPlaceholder));
+                var png = await FetchPool.Run(ctx => FetchThumbnail(vm.Path, !BrowseInfo.CanReadContent(vm.Entry),
+                    ctx.Cancellation), vm.Requests.Token);
                 if (seq != _loadSeq || loaded >= ThumbnailLimit) return; // 낡은 결과·상한 도달 폐기
                 if (png is null) return;
 
@@ -1347,21 +1356,22 @@ public sealed partial class ExplorerPane : UserControl
     /// placeholder에서는 하이드레이션(전체 다운로드)이 된다. 캐시에 없으면 null → 글리프 유지.
     /// 일반 파일은 종전과 같은 2인자 호출을 유지한다(회귀 방지).
     /// </summary>
-    private static byte[]? FetchThumbnail(string path, bool cachedOnly)
+    private static byte[]? FetchThumbnail(string path, bool cachedOnly, CancellationToken cancellation)
     {
         // A399: 휴면 그리드도 요청 직전 상태를 확인한다. 이 함수는 FetchPool 워커에서만 호출된다.
-        cachedOnly = !CloudFileAccess.CanReadContent(path, cachedOnly, default);
+        cachedOnly = !CloudFileAccess.CanReadContent(path, cachedOnly, cancellation);
         if (!cachedOnly && Controls.LocalImageThumbnail.Supports(path))
         {
             var local = Controls.LocalImageThumbnail.Read(path, false, cachedOnly,
-                new Controls.ThumbnailRaster.Target(96, 96), default);
+                new Controls.ThumbnailRaster.Target(96, 96), cancellation);
             if (local is not null) return Controls.LocalImageThumbnail.Encode(local);
             cachedOnly = true;
         }
-        var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path));
+        var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path), cancellation);
+        cachedOnly = !CloudFileAccess.CanReadContent(path, cachedOnly, cancellation);
         using var thumb = ShellFetch.WaitOrThrow(cachedOnly
             ? file.GetThumbnailAsync(ThumbnailMode.SingleItem, 96, ThumbnailOptions.ReturnOnlyIfCached)
-            : file.GetThumbnailAsync(ThumbnailMode.SingleItem, 96));
+            : file.GetThumbnailAsync(ThumbnailMode.SingleItem, 96), cancellation, late => late?.Dispose());
         if (thumb is null || thumb.Size == 0) return null;
 
         using var stream = thumb.AsStreamForRead();

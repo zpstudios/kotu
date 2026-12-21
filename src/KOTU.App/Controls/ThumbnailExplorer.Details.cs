@@ -146,7 +146,7 @@ public sealed partial class ThumbnailExplorer
         catch { /* 읽기 실패는 빈칸. 명시 갱신이나 새 파일 상태에서 다시 시도한다. */ }
     }
 
-    private static bool SupportsDetails(ExplorerListing.Entry entry) => !entry.IsFolder && !entry.IsPlaceholder &&
+    private static bool SupportsDetails(ExplorerListing.Entry entry) => BrowseInfo.CanReadContent(entry) &&
         Path.GetExtension(entry.Path).ToLowerInvariant() is
             ".txt" or ".md" or ".markdown" or ".log" or ".ini" or ".html" or ".htm" or ".zip" or ".7z" or ".rar";
 
@@ -160,7 +160,9 @@ public sealed partial class ThumbnailExplorer
         }
         // 캐시가 snapshot + 최신 CloudFileAccess 및 전후 파일 동일성을 검사한다.
         // 초과 파일은 열기 전 크기로 생략하고, 핸들의 길이도 다시 확인한다.
-        if (new FileInfo(path).Length > SavedTextStatistics.CountBytes) return null;
+        var file = new FileInfo(path);
+        if (!CloudFileAccess.IsLocalFile(file.Attributes) || file.Length > SavedTextStatistics.CountBytes) return null;
+        cancellation.ThrowIfCancellationRequested();
         using var stream = SharedRead.Open(path);
         return SavedTextStatistics.Read(stream, skipOversized: true, cancellation)?.Lines is { } lines
             ? ExplorerDetails.Lines(lines) : null;

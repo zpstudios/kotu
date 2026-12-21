@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.9.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.10.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -776,6 +776,8 @@ uncompressed size, so values above 100% are possible. For 7z and RAR, the value 
 after you successfully open the archive in the same window. It can remain after closing the
 archive, until the file changes or you refresh. Unsupported, unavailable and online-only values
 stay blank; browsing does not open 7z/RAR archives or ask for their passwords.
+
+For online-only files, previews and details may be blank or show only a cached thumbnail. Opening a file yourself may download it from the cloud.
 
 Open a module without a file and the window becomes a file browser: folder tree and file list on the
 left, thumbnails in the centre, and file information on the right — both panels are open to start

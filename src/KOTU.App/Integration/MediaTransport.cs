@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Windows.Media;
 using Windows.Storage;
 using KOTU.Core.Contracts;
+using KOTU.Core.Routing;
 using KOTU.Core.Diagnostics; // A352 배치 1: 트레이스 로그(DiagTrace)
 
 namespace KOTU.App.Integration;
@@ -324,8 +325,15 @@ internal sealed class MediaTransport
         var copied = false;
         try
         {
-            var file = await Task.Run(() => ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path)));
-            copied = await updater.CopyFromFileAsync(type, file);
+            // SMTC 제목·표지는 자동 조회다. 재생 요청은 건드리지 않고 온라인 파일은 이름만 쓴다.
+            var file = await Task.Run(() =>
+            {
+                if (!CloudFileAccess.CanReadContent(path, false, default)) return null;
+                var source = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(path));
+                return CloudFileAccess.CanReadContent(path, false, default) ? source : null;
+            });
+            if (!ReferenceEquals(_target, target) || _currentPath != path) return;
+            if (file is not null) copied = await updater.CopyFromFileAsync(type, file);
         }
         catch
         {

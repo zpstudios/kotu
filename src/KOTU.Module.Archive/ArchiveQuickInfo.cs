@@ -42,21 +42,11 @@ public static class ArchiveQuickInfo
     /// stats = 열림 축이 이미 아는 통계(null이면 zip 한정으로 직접 읽어 본다 — 그 밖 포맷은 빈칸).
     /// 파일 크기·날짜 실패는 그 행만 생략하고, 통계를 못 구해도 라벨 행은 전부 남는다.
     /// </summary>
-    public static IReadOnlyList<ContentInfoItem> BuildRows(string path, ContentStats? stats = null)
+    public static IReadOnlyList<ContentInfoItem> BuildRows(string path, ContentStats? stats = null, Func<bool>? recheck = null)
     {
-        var rows = new List<ContentInfoItem> { new("File", Path.GetFileName(path)) };
-        try
-        {
-            var info = new FileInfo(path);
-            // 크기 표기는 셸 폴백(ContentInfoOverlay.BuildBasicFileInfo)과 같은 FormatSize다
-            // (DocumentQuickInfo와 같은 판단 — 압축 파일은 KB~GB 범위가 넓다).
-            rows.Add(new ContentInfoItem("Size", ExplorerListing.FormatSize(info.Length)));
-            rows.Add(new ContentInfoItem("Modified", $"{info.LastWriteTime:yyyy-MM-dd HH:mm}"));
-        }
-        catch
-        {
-            // 크기·날짜는 없어도 된다(ImageQuickInfo와 같은 폴백).
-        }
+        // 선택 시 기본 행은 셸이 조립하고 ZIP 내용 접근 직전에 가용성을 다시 확인한다.
+        var rows = recheck is null ? BrowseInfo.OpenedFileRows(path) : new List<ContentInfoItem>();
+        if (stats is null && recheck?.Invoke() == false) return rows;
 
         rows.Add(ContentInfoItem.Separator); // 파일 정보 / 압축 정보 그룹 구분 (A150 관례)
         rows.AddRange(BuildRowsFrom(stats ?? ReadZipStats(path), path));

@@ -38,7 +38,7 @@ public sealed class ExplorerDetailsCache : IDisposable
         lock (_gate)
         {
             if (_disposed || cancellation.IsCancellationRequested) return Task.FromCanceled<ExplorerDetails?>(new(true));
-            if (entry.IsFolder || entry.IsPlaceholder || entry.Attributes == 0)
+            if (!BrowseInfo.CanReadContent(entry))
             {
                 Remove(entry.Path);
                 return Task.FromResult<ExplorerDetails?>(null);

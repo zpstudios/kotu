@@ -464,6 +464,8 @@
 | <a id="a454"></a>A454 | 완료 | [하위 폴더 보기](../features/explorer/explorer-refresh-A417.md) · [v0.442.7 검증·설치](evidence-index.md#a454-view-mode) | 2026-12-14 사용자 보고 “이 상태에서 '바탕화면' 등 내부 폴더로 들어가면 리스트뷰에서 그리드뷰로 멋대로 바뀌어버리네.” 첨부 두 화면은 상위 목록과 하위 격자다. |
 | <a id="a455"></a>A455 | 완료 | [부분 집계 표시](../features/explorer/folder-size-A448-A449.md) · [v0.442.8 검증·설치](evidence-index.md#a455-folder-display) | 2026-12-19 “1번 하자. 최대한 알아서 할 수 있는 선까지 진행하도록.” [A454](#a454)의 첨부에서 폴더 용량과 부분 집계 문구가 잘리는 문제 및 OneDrive 부분 집계 원인 확인을 선택했다. |
 | <a id="a456"></a>A456 | 완료 | [압축 화면](../features/compression/archive-multiselect.md) · [v0.442.9 검증·설치](evidence-index.md#a456-archive-header) | 2026-12-21 “파일 1개를 가지고 있는 압축 파일을 연 상태인데, 압축파일이 열려있다는 사실이 직관적으로 와닿지 않네.” 한 파일이 든 ZIP 목록 화면을 첨부했다. |
+| <a id="a457"></a>A457 | 완료 | [보호 기준](../features/explorer/request-time-cloud-guard-A399.md) · [검증](evidence-index.md#a457-cloud-access) | 2026-12-22 “차례대로 1,2,3,4 수행해.” 1번은 [후보40](#candidate-40) OneDrive 자동 접근 점검과 수정, 2번은 [A458](#a458), 3번은 [A447](#a447) 텍스트 열기 지연 개선, 4번은 [A455](#a455)·[A456](#a456) 정식 화면 검수 보완을 선택했다. |
+| <a id="a458"></a>A458 | 열림 | [남은 일](../REQUIREMENTS.md#a458) | [순차 선택](#a457) 2번. [후보41](#candidate-41)의 스트리밍 열거와 가벼운 항목 표현을 검토해 수만 개 규모의 폴더 첫 표시를 앞당긴다. |
 
 
 <a id="candidate-results"></a>
@@ -512,8 +514,8 @@
 | <a id="candidate-37"></a>37 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-37) | L3814–3822 |
 | <a id="candidate-38"></a>38 | A420 완료 | 이미지·오디오·영상 정보 패널의 크기 표기를 탐색기의 B/KB/MB/GB 기준으로 통일했다. [버전별 변경](../RELEASE-v0.431.1.md) | L3823–3830 |
 | <a id="candidate-39"></a>39 | 소진 A386 | 탐색의 동기 UI 저장은 v0.387.0 비동기 직렬 저장·최신 대기 병합·정상 종료 최종 저장으로 해소됐다. 현 소스·시험 재대조와 관측 한계는 [설정 저장](../verification/ui-worker-audit-A386.md#settings-persistence)을 따른다. | L3831–3842 |
-| <a id="candidate-40"></a>40 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-40) | L3843–3871 |
-| <a id="candidate-41"></a>41 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-41) | L3872–3879 |
+| <a id="candidate-40"></a>40 | 승격 | [A457](#a457) | L3843–3871 |
+| <a id="candidate-41"></a>41 | 승격 | [A458](#a458) | L3872–3879 |
 | <a id="candidate-42"></a>42 | 소진 A345 | 재실체화된 컨테이너에 미리보기 완료 적용, v338. | L3880–3884 |
 | <a id="candidate-43"></a>43 | 흡수 A349 | 자동 다음 파일 순서=탐색기 표시 순서. ←/→는 시간 이동이므로 대상이 아니다. | L3885–3891 |
 | <a id="candidate-44"></a>44 | 소진 A355 | UI 스레드 StorageFile 잔여 4곳 워커 이관. | L3892–3894 |

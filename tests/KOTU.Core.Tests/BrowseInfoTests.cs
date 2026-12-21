@@ -61,6 +61,65 @@ public sealed class BrowseInfoTests
         Assert.Equal(0, reads); Assert.Equal("Unknown", rows.Single(r => r.Label == "Availability").Value);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0x10)]
+    [InlineData(0x40000)]
+    [InlineData(0x400000)]
+    [InlineData(-1)]
+    public void Changed_or_failed_probe_after_lookup_blocks_property_retry_and_original_fallback(int attributes)
+    {
+        var probes = 0;
+        var reads = 0;
+        FileAttributes Probe(string _) => (++probes) switch
+        {
+            1 => FileAttributes.Normal,
+            2 => attributes < 0 ? throw new IOException() : (FileAttributes)attributes,
+            _ => FileAttributes.Normal
+        };
+        var rows = BrowseInfo.BuildVerified(Entry(), Probe, (_, recheck) =>
+        {
+            if (recheck()) reads++;
+            if (recheck()) reads++;
+            return [ContentInfoItem.Separator, new("Pages", "5")];
+        }, BrowseInfo.BasicRows);
+        Assert.Equal(0, reads);
+        Assert.Equal(2, probes);
+        Assert.DoesNotContain(rows, row => row.Label == "Pages");
+        var snapshot = rows.Single(row => row.Label == "Attributes");
+        Assert.Equal(attributes <= 0 ? "Unknown" : ((FileAttributes)attributes).ToString(), snapshot.Value);
+    }
+
+    [Fact]
+    public void Local_fallback_can_continue_until_a_key_probe_requires_recall()
+    {
+        var probes = 0;
+        var reads = 0;
+        var rows = BrowseInfo.BuildVerified(Entry(),
+            _ => ++probes < 4 ? FileAttributes.Normal : FileAttributes.Offline,
+            (_, recheck) =>
+            {
+                for (var i = 0; i < 8 && recheck(); ++i) reads++;
+                return [ContentInfoItem.Separator, new("Artist", "partial")];
+            }, BrowseInfo.BasicRows);
+        Assert.Equal(4, probes);
+        Assert.Equal(2, reads);
+        Assert.DoesNotContain(rows, row => row.Label == "Artist");
+        Assert.Contains(rows, row => row.Label == "Availability" && row.Value == "Online-only / recall required");
+    }
+
+    [Fact]
+    public void Cancellation_during_shell_wait_prevents_subsequent_probes_and_rich_result()
+    {
+        using var cts = new CancellationTokenSource();
+        var probes = 0;
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            BrowseInfo.BuildVerified(Entry(), _ => { probes++; return FileAttributes.Normal; },
+                (_, recheck) => { cts.Cancel(); recheck(); return []; }, BrowseInfo.BasicRows, cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
+        Assert.Equal(1, probes);
+    }
+
     [Fact]
     public void Rich_failure_is_one_attempt_with_safe_fallback()
     {

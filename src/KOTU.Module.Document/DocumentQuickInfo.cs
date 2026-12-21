@@ -69,19 +69,10 @@ public static class DocumentQuickInfo
     /// 파일 크기·날짜 실패는 그 행만 생략하고, 속성 조회·본문 읽기가 어떤 식으로 실패해도
     /// 키 라벨은 전부 나열한다(값만 빈칸).
     /// </summary>
-    public static IReadOnlyList<ContentInfoItem> BuildRows(string path, int pdfPageCount = 0)
+    public static IReadOnlyList<ContentInfoItem> BuildRows(string path, int pdfPageCount = 0, Func<bool>? recheck = null)
     {
-        var rows = new List<ContentInfoItem> { new("File", Path.GetFileName(path)) };
-        try
-        {
-            var info = new FileInfo(path);
-            rows.Add(new ContentInfoItem("Size", ExplorerListing.FormatSize(info.Length)));
-            rows.Add(new ContentInfoItem("Modified", $"{info.LastWriteTime:yyyy-MM-dd HH:mm}"));
-        }
-        catch
-        {
-            // 크기·날짜는 없어도 된다(ImageQuickInfo와 같은 폴백).
-        }
+        // 선택·예열은 기본 행을 이미 확보했다. 셸 대기 이후에는 새 원본 요청 직전에 다시 확인한다.
+        var rows = recheck is null ? BrowseInfo.OpenedFileRows(path) : new List<ContentInfoItem>();
 
         rows.Add(ContentInfoItem.Separator); // 파일 정보 / 문서 정보 그룹 구분 (A150 관례)
         if (OfficeTextReader.Supports(path))
@@ -90,8 +81,8 @@ public static class DocumentQuickInfo
             return rows;
         }
         rows.AddRange(IsPdfPath(path)
-            ? BuildPdfRowsFrom(RetrieveProperties(path), path, pdfPageCount)
-            : BuildTextRowsFrom(ReadTextStats(path)));
+            ? BuildPdfRowsFrom(RetrieveProperties(path, recheck), path, pdfPageCount, recheck)
+            : BuildTextRowsFrom(recheck?.Invoke() == false ? null : ReadTextStats(path)));
         return rows;
     }
 
@@ -121,18 +112,20 @@ public static class DocumentQuickInfo
     /// 실패하면 빈 사전을 돌려준다(= 라벨만 나열). 파일을 아예 못 여는 경우(삭제 경합·잠김·
     /// 손상·암호)도 같은 자리로 떨어진다 — 조용히 빈 값이지 예외를 밖으로 던지지 않는다.
     /// </summary>
-    private static Dictionary<string, object?> RetrieveProperties(string path)
+    private static Dictionary<string, object?> RetrieveProperties(string path, Func<bool>? recheck)
     {
         StorageFile file;
         try
         {
             file = StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult();
         }
+        catch (OperationCanceledException) when (recheck is not null) { throw; }
         catch
         {
             return new Dictionary<string, object?>(); // 파일 자체를 못 열었다 — 라벨만 나열
         }
 
+        if (recheck?.Invoke() == false) return [];
         try
         {
             // 결과는 자체 사전으로 옮겨 담는다 — WinRT 투영 사전을 그대로 돌려주면 서명이
@@ -143,9 +136,10 @@ public static class DocumentQuickInfo
             foreach (var pair in props) collected[pair.Key] = pair.Value;
             return collected;
         }
+        catch (OperationCanceledException) when (recheck is not null) { throw; }
         catch
         {
-            return QueryKeysIndividually(file); // 키 하나가 통째로 조회를 깨는 문서 대비
+            return QueryKeysIndividually(file, recheck); // 키 하나가 통째로 조회를 깨는 문서 대비
         }
     }
 
@@ -154,17 +148,19 @@ public static class DocumentQuickInfo
     /// 갈라낸다(성공 키만 수집·실패 키는 빈칸 행으로 남는다). 키당 1회씩이지만 전용 워커에서만
     /// 돌므로(클래스 계약) UI 체감 비용은 없다.
     /// </summary>
-    private static Dictionary<string, object?> QueryKeysIndividually(StorageFile file)
+    private static Dictionary<string, object?> QueryKeysIndividually(StorageFile file, Func<bool>? recheck)
     {
         var collected = new Dictionary<string, object?>();
         foreach (var key in PdfPropertyKeys)
         {
+            if (recheck?.Invoke() == false) break;
             try
             {
                 var one = file.Properties.RetrievePropertiesAsync(new[] { key })
                     .AsTask().GetAwaiter().GetResult();
                 foreach (var pair in one) collected[pair.Key] = pair.Value;
             }
+            catch (OperationCanceledException) when (recheck is not null) { throw; }
             catch
             {
                 // 이 키는 못 묻는다 — 그 행만 빈칸으로 남는다.
@@ -180,7 +176,7 @@ public static class DocumentQuickInfo
     /// placeholder 축은 조회 0회가 계약이다).
     /// </summary>
     private static List<ContentInfoItem> BuildPdfRowsFrom(
-        Dictionary<string, object?> props, string? fallbackPath, int pdfPageCount)
+        Dictionary<string, object?> props, string? fallbackPath, int pdfPageCount, Func<bool>? recheck = null)
     {
         var rows = new List<ContentInfoItem>();
         void Row(string label, string? value) =>
@@ -199,7 +195,7 @@ public static class DocumentQuickInfo
 
         rows.Add(ContentInfoItem.Separator); // 문서 정보 사전 절 / 구조 절 구분
 
-        Row(PageCountLabel, PageCountText(props, fallbackPath, pdfPageCount));
+        Row(PageCountLabel, PageCountText(props, fallbackPath, pdfPageCount, recheck));
         Row("PDF version", TextOf(Get(props, "System.Document.Version")));
         return rows;
     }
@@ -210,18 +206,20 @@ public static class DocumentQuickInfo
     /// 조각 한 행으로 내던 값이 바로 이것이다. 암호 PDF 등 실패는 빈칸).
     /// </summary>
     private static string? PageCountText(
-        Dictionary<string, object?> props, string? fallbackPath, int pdfPageCount)
+        Dictionary<string, object?> props, string? fallbackPath, int pdfPageCount, Func<bool>? recheck)
     {
         if (Number(Get(props, "System.Document.PageCount")) is { } pages && pages > 0)
             return $"{pages}";
         if (pdfPageCount > 0) return $"{pdfPageCount}";
-        if (fallbackPath is null) return null;
+        if (fallbackPath is null || recheck?.Invoke() == false) return null;
         try
         {
             var file = StorageFile.GetFileFromPathAsync(fallbackPath).AsTask().GetAwaiter().GetResult();
+            if (recheck?.Invoke() == false) return null;
             var doc = PdfDocument.LoadFromFileAsync(file).AsTask().GetAwaiter().GetResult();
             return doc.PageCount > 0 ? $"{doc.PageCount}" : null;
         }
+        catch (OperationCanceledException) when (recheck is not null) { throw; }
         catch
         {
             return null; // 암호·손상·삭제 경합 — 빈칸 행

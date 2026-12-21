@@ -1,3 +1,5 @@
+using KOTU.Core.Threading;
+
 namespace KOTU.Core.Routing;
 
 /// <summary>
@@ -7,6 +9,11 @@ namespace KOTU.Core.Routing;
 /// </summary>
 public static class CloudFileAccess
 {
+    // 열거와 요청 직전의 판정이 같아야 한다. 0은 미확인, Directory는 파일 교체 가능성이다.
+    public static bool IsLocalFile(FileAttributes attributes) =>
+        attributes != 0 && (attributes & FileAttributes.Directory) == 0 &&
+        !ExplorerListing.IsCloudPlaceholder(attributes);
+
     public static bool CanReadContent(string path, bool listedAsPlaceholder, CancellationToken cancellation,
         Func<string, FileAttributes>? readAttributes = null)
     {
@@ -27,11 +34,16 @@ public static class CloudFileAccess
             return false;
         }
         cancellation.ThrowIfCancellationRequested();
-        return !ExplorerListing.IsCloudPlaceholder(attributes);
+        return IsLocalFile(attributes);
     }
 
     /// <summary>로컬임을 확인한 경우에만 읽는다. 읽기 자체의 예외는 호출자가 기존 정책으로 처리한다.</summary>
     public static T? ReadLocal<T>(string path, bool listedAsPlaceholder, CancellationToken cancellation,
         Func<T?> read, Func<string, FileAttributes>? readAttributes = null) where T : class
         => CanReadContent(path, listedAsPlaceholder, cancellation, readAttributes) ? read() : null;
+
+    /// <summary>셸 대기 뒤 권한은 줄어들 수만 있다. 자동 재시도와 이미 차단한 요청은 캐시 전용이다.</summary>
+    public static ThumbnailAccessPlan RecheckThumbnail(string path, ThumbnailAccessPlan plan,
+        CancellationToken cancellation, Func<string, FileAttributes>? readAttributes = null) =>
+        CanReadContent(path, plan.CachedOnly, cancellation, readAttributes) ? plan : new(true, false);
 }

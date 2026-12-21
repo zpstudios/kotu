@@ -20,6 +20,10 @@ public class ArchiveDetailsTests
             Assert.Equal(expected, ArchiveQuickInfo.TryGetZipCompressionPercent(path));
             var rows = ArchiveQuickInfo.BuildRows(path);
             Assert.Contains(rows, row => row.Label == "Compression" && row.Value == expected + "%");
+            Assert.Equal(new[] { "File", "Size", "Modified" }, rows.Take(3).Select(r => r.Label));
+            var selected = ArchiveQuickInfo.BuildRows(path, recheck: () => true);
+            Assert.Equal(rows.Skip(3).Select(r => (r.Label, r.Value)), selected.Select(r => (r.Label, r.Value)));
+            Assert.Empty(ArchiveQuickInfo.BuildRows(path, recheck: () => false));
             using var cancellation = new CancellationTokenSource();
             cancellation.Cancel();
             Assert.Throws<OperationCanceledException>(() => ArchiveQuickInfo.TryGetZipCompressionPercent(path, cancellation.Token));

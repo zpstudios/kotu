@@ -30,25 +30,17 @@ public static class ImageQuickInfo
     /// 관용구)로 해상도만 폴백하고 EXIF는 **라벨만 나열**한다(A239 ③ — 종전 "절 생략" 폐지).
     /// 파일 자체를 못 연 경우(삭제 경합 등)만 기본 행으로 끝난다(A239 갈래 3종 밖 — 존치).
     /// </summary>
-    public static IReadOnlyList<ContentInfoItem> BuildRows(string path)
+    public static IReadOnlyList<ContentInfoItem> BuildRows(string path, Func<bool>? recheck = null)
     {
-        var rows = new List<ContentInfoItem> { new("File", Path.GetFileName(path)) };
-        try
-        {
-            var info = new FileInfo(path);
-            rows.Add(new ContentInfoItem("Size", ExplorerListing.FormatSize(info.Length)));
-            rows.Add(new ContentInfoItem("Modified", $"{info.LastWriteTime:yyyy-MM-dd HH:mm}"));
-        }
-        catch
-        {
-            // 크기·날짜는 없어도 된다 (기존 BuildContentInfo와 같은 폴백).
-        }
+        // 선택·예열은 기본 행을 이미 확보했다. 셸 대기 이후에는 새 원본 요청 직전에 다시 확인한다.
+        var rows = recheck is null ? BrowseInfo.OpenedFileRows(path) : new List<ContentInfoItem>();
 
         uint width = 0, height = 0;
         List<ContentInfoItem> exif = [];
         try
         {
             var file = StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult();
+            if (recheck?.Invoke() == false) return rows;
             try
             {
                 using var stream = file.OpenAsync(FileAccessMode.Read).AsTask().GetAwaiter().GetResult();
@@ -57,11 +49,13 @@ public static class ImageQuickInfo
                 height = decoder.PixelHeight;
                 exif = BuildExifRows(decoder);
             }
+            catch (OperationCanceledException) when (recheck is not null) { throw; }
             catch
             {
                 // WIC 밖 포맷(psd 등)·손상 파일 — A239 ③: EXIF는 라벨만 나열하고(전부 빈칸),
                 // 해상도는 셸 속성 핸들러로 폴백한다. 폴백 조회의 실패는 Dimensions 행만 생략 —
                 // 안쪽 try로 가둬 라벨 나열이 바깥 catch(파일 자체 못 열음)로 쓸려가지 않게 한다.
+                if (recheck?.Invoke() == false) return rows;
                 exif = BlankExifRows();
                 try
                 {
@@ -79,6 +73,7 @@ public static class ImageQuickInfo
                 }
             }
         }
+        catch (OperationCanceledException) when (recheck is not null) { throw; }
         catch
         {
             // 파일 자체를 못 열었다(삭제 경합 등) — 위에서 모은 기본 행만.

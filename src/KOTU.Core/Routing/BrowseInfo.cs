@@ -7,9 +7,22 @@ public static class BrowseInfo
 {
     // Entry.Attributes defaults to zero when the producer has no confirmed metadata.
     public static bool AttributesKnown(FileAttributes attributes) => attributes != 0;
-    public static bool CanReadContent(ExplorerListing.Entry entry) => !entry.IsFolder &&
-        !entry.IsPlaceholder && AttributesKnown(entry.Attributes) &&
-        (entry.Attributes & FileAttributes.Directory) == 0 && !ExplorerListing.IsCloudPlaceholder(entry.Attributes);
+    public static bool CanReadContent(ExplorerListing.Entry entry) =>
+        !entry.IsFolder && !entry.IsPlaceholder && CloudFileAccess.IsLocalFile(entry.Attributes);
+
+    /// <summary>열린 파일의 기본 행. 선택 조회는 스냅샷의 기본 행을 쓰므로 이 파일 조회를 생략한다.</summary>
+    public static List<ContentInfoItem> OpenedFileRows(string path)
+    {
+        var rows = new List<ContentInfoItem> { new("File", Path.GetFileName(path)) };
+        try
+        {
+            var info = new FileInfo(path);
+            rows.Add(new ContentInfoItem("Size", ExplorerListing.FormatSize(info.Length)));
+            rows.Add(new ContentInfoItem("Modified", $"{info.LastWriteTime:yyyy-MM-dd HH:mm}"));
+        }
+        catch { /* 열린 파일의 기본 행은 읽을 수 있는 값까지만 표시한다. */ }
+        return rows;
+    }
 
     public static IReadOnlyList<ContentInfoItem> BasicRows(ExplorerListing.Entry entry)
     {
@@ -36,21 +49,34 @@ public static class BrowseInfo
     /// <summary>Rechecks attributes on the worker. Unknown, cloud, directory or failed metadata never reach richReader.</summary>
     public static IReadOnlyList<ContentInfoItem> BuildVerified(ExplorerListing.Entry entry,
         Func<string, FileAttributes> readAttributes, Func<string, IReadOnlyList<ContentInfoItem>> richReader,
+        Func<ExplorerListing.Entry, IReadOnlyList<ContentInfoItem>> safeRows, CancellationToken cancellation = default) =>
+        BuildVerified(entry, readAttributes, (path, _) => richReader(path), safeRows, cancellation);
+
+    /// <summary>셸 대기 뒤의 새 원본 요청마다 재확인한다. 한 번 차단되면 같은 요청의 폴백도 허용하지 않는다.</summary>
+    public static IReadOnlyList<ContentInfoItem> BuildVerified(ExplorerListing.Entry entry,
+        Func<string, FileAttributes> readAttributes, Func<string, Func<bool>, IReadOnlyList<ContentInfoItem>> richReader,
         Func<ExplorerListing.Entry, IReadOnlyList<ContentInfoItem>> safeRows, CancellationToken cancellation = default)
     {
-        cancellation.ThrowIfCancellationRequested();
-        if (!CanReadContent(entry)) return safeRows(entry);
-        FileAttributes current;
-        try { current = readAttributes(entry.Path); }
+        var verified = entry;
+        bool Recheck()
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!CanReadContent(verified)) return false;
+            FileAttributes current;
+            try { current = readAttributes(entry.Path); }
+            catch (OperationCanceledException) { throw; }
+            catch { current = 0; }
+            cancellation.ThrowIfCancellationRequested();
+            if (verified.Attributes != current) verified = verified with { Attributes = current };
+            return CanReadContent(verified);
+        }
+        if (!Recheck()) return safeRows(verified);
+        IReadOnlyList<ContentInfoItem> rich;
+        try { rich = richReader(entry.Path, Recheck); }
         catch (OperationCanceledException) { throw; }
-        catch { cancellation.ThrowIfCancellationRequested(); return safeRows(entry with { Attributes = 0 }); }
+        catch { cancellation.ThrowIfCancellationRequested(); return safeRows(verified); }
         cancellation.ThrowIfCancellationRequested();
-        var verified = entry with { Attributes = current };
-        if (!CanReadContent(verified)) return safeRows(verified);
-        cancellation.ThrowIfCancellationRequested();
-        try { return MergeRich(verified, richReader(entry.Path)); }
-        catch (OperationCanceledException) { throw; }
-        catch { return safeRows(verified); }
+        return CanReadContent(verified) ? MergeRich(verified, rich) : safeRows(verified);
     }
 
     /// <summary>Module builders retain their complete section; the shell replaces only their old basic prefix.</summary>
