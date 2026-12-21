@@ -11,6 +11,10 @@
 
 화면 도구의 Windows 시작 오류로 별도 WinUI 검수판에만 `Archive456Test.cs`를 넣고 실제 압축 모듈을 렌더링했다. `before1`과 `after1`에서 파일 하나가 든 같은 합성 ZIP의 기존 파일명 단독 표시와 새 압축 아이콘·형식·개수를 비교했다. 수정 후 밝고 어두운 테마, 내부 이동·복귀, 폭 420의 긴 한글 경로, 빈 ZIP, 열기 실패, 미열기, 일괄 해제 등 11가지 상태를 확인했다. 긴 경로만 줄고 전체 위치의 접근성 이름과 툴팁 문자열이 일치했다. 마우스 호버와 화면 읽기 프로그램은 미관측이다.
 
+[v0.442.9](https://github.com/zpstudios/kotu/releases/tag/v0.442.9) 제품 `e93cda6ee0ecd8de4a38e225855e8826c26eb319`의 [build](https://github.com/zpstudios/kotu/actions/runs/50754738564)와 [release](https://github.com/zpstudios/kotu/actions/runs/50754738422)에서 각각 8그룹 1,762시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록과 Setup·Full·Delta·피드 3개 해시를 확인했다.
+
+실행 중인 코투가 없는 상태에서 백업·재대조 후 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,450,199바이트, 도우미 두 경로가 일치했다. 시작 오류 로그가 없고 설정 52키 중 업데이트 확인 시각만 바뀌었다. 화면 도구의 `CreateProcessWithLogonW failed: 3` 오류로 정식 앱 화면과 두 번째 실행은 확인하지 않았다.
+
 <a id="a455-folder-display"></a>
 ### A455 폴더 용량 표시와 OneDrive 부분 집계 확인
 
@@ -127,6 +131,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.8 교체 전 설치·설정 백업 | `artifacts/a456-archive-header/pre-update-backup/`의 1,189파일·451,451,994바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.9.json`에 설치 직전 검증을 기록했다. |
 | v0.442.7 교체 전 설치·설정 백업 | `artifacts/a455-folder-display/pre-update-backup/`의 1,189파일·451,451,004바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.8.json`에 설치 직전 검증을 기록했다. |
 | v0.442.6 교체 전 설치·설정 백업 | `artifacts/a454-view-mode/pre-update-backup/`의 1,189파일·451,450,496바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.7.json`에 설치 직전 검증을 기록했다. |
 | v0.442.5 교체 전 설치·설정 백업 | `artifacts/a453-file-delta/pre-update-backup/`의 1,189파일·451,443,163바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본과 사본을 대조하고 `pre-install-v0.442.6.json`에 설치 직전 검증을 기록했다. |
