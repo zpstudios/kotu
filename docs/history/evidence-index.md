@@ -4,6 +4,13 @@
 
 ## 고정 원문
 
+<a id="a456-archive-header"></a>
+### A456 열린 압축 파일 표시
+
+[원요구](requirements-completed-index.md#a456)와 [압축 화면](../features/compression/archive-multiselect.md)을 따른다. `artifacts/a456-archive-header/checkpoint.json`에 첨부 화면 해시와 v0.442.9 선택을 기록했다. 첨부에 보이는 압축 파일과 명령 파일은 사용하지 않았다. 로컬 8그룹 1,762시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다.
+
+화면 도구의 Windows 시작 오류로 별도 WinUI 검수판에만 `Archive456Test.cs`를 넣고 실제 압축 모듈을 렌더링했다. `before1`과 `after1`에서 파일 하나가 든 같은 합성 ZIP의 기존 파일명 단독 표시와 새 압축 아이콘·형식·개수를 비교했다. 수정 후 밝고 어두운 테마, 내부 이동·복귀, 폭 420의 긴 한글 경로, 빈 ZIP, 열기 실패, 미열기, 일괄 해제 등 11가지 상태를 확인했다. 긴 경로만 줄고 전체 위치의 접근성 이름과 툴팁 문자열이 일치했다. 마우스 호버와 화면 읽기 프로그램은 미관측이다.
+
 <a id="a455-folder-display"></a>
 ### A455 폴더 용량 표시와 OneDrive 부분 집계 확인
 

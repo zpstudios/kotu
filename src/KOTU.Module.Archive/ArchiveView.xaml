@@ -32,8 +32,29 @@
              근거는 A271과 동일: ① 빈 상태(S1)에서는 셸 썸네일 탐색기(A93)가 본문을 통째로 덮어
              상단 툴바가 보이지 않고 ② 다른 파일 모듈은 액션 버튼을 전부 하단 바에 둔다.
              브레드크럼은 버튼이 아니라 본문 정보(현재 위치)라 여기 남는다. -->
+        <!-- 외부 일괄 해제는 일반 압축의 경로·항목 수와 별개로 기존 진행 요약만 표시한다. -->
         <TextBlock x:Name="BreadcrumbText" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" />
+        <Border x:Name="ArchiveHeader" Visibility="Collapsed" Padding="15,6" CornerRadius="6"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xF012;" FontSize="24" VerticalAlignment="Center"
+                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="ArchiveLocationText" FontWeight="SemiBold" FontSize="15"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ArchiveSummaryText" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <!-- 열 머리글 -->
         <Grid x:Name="EntryHeaders" Grid.Row="1" Padding="16,0,16,0" ColumnSpacing="12">

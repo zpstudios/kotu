@@ -380,37 +380,39 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
         _root = null;
         _currentFolder = null;
         _navStack.Clear();
-        Rows.Clear();
-        PlaceholderText.Visibility = Visibility.Visible;
-        UpdateBreadcrumb();
-        UpdateToolbarState();
+        RefreshRows();
         TrayStatusChanged?.Invoke();
     }
 
     private void RefreshRows()
     {
         Rows.Clear();
-        if (_currentFolder is not null)
+        ArchiveHeaderInfo? header = null;
+        if (_currentFolder is { } folder)
         {
-            foreach (var child in _currentFolder.Children)
+            var folders = 0;
+            foreach (var child in folder.Children)
+            {
+                if (child.IsDirectory) folders++;
                 Rows.Add(new ArchiveRow(child));
+            }
+            if (!_showBatchResults && _archivePath is { } path)
+                header = ArchiveHeaderInfo.Create(path, folder, folders);
         }
         PlaceholderText.Visibility = _root is null ? Visibility.Visible : Visibility.Collapsed;
-        UpdateBreadcrumb();
+        SetArchiveHeader(header);
         UpdateToolbarState();
     }
 
-    private void UpdateBreadcrumb()
+    private void SetArchiveHeader(ArchiveHeaderInfo? header)
     {
-        if (_archivePath is null || _currentFolder is null)
-        {
-            BreadcrumbText.Text = string.Empty;
-            return;
-        }
-        var name = Path.GetFileName(_archivePath);
-        BreadcrumbText.Text = _currentFolder.FullPath.Length == 0
-            ? name
-            : name + " / " + _currentFolder.FullPath.Replace("/", " / ");
+        BreadcrumbText.Visibility = header is null ? Visibility.Visible : Visibility.Collapsed;
+        if (!_showBatchResults) BreadcrumbText.Text = string.Empty;
+        ArchiveLocationText.Text = header?.Location ?? string.Empty;
+        ArchiveSummaryText.Text = header?.Summary ?? string.Empty;
+        ToolTipService.SetToolTip(ArchiveHeader, header is null ? null : $"{header.Location}\n{header.Summary}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ArchiveLocationText, ArchiveLocationText.Text);
+        ArchiveHeader.Visibility = header is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ---------- 폴더 탐색 ----------
@@ -537,6 +539,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
             _batchPresentation = presentation;
             if (_showBatchResults)
             {
+                SetArchiveHeader(null);
                 BreadcrumbText.Text = presentation.Summary;
                 EntryHeaders.Visibility = Visibility.Collapsed;
                 EntryList.Visibility = Visibility.Collapsed;
@@ -916,7 +919,6 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
             EntryHeaders.Visibility = Visibility.Visible;
             EntryList.Visibility = Visibility.Visible;
             RefreshRows();
-            UpdateBreadcrumb();
         }
         var generation = _viewGeneration;
         var observation = _viewLifetime.Token;

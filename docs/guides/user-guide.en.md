@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.8.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.9.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -377,11 +377,9 @@ editor either way.
 
 ### 2.6 Archive
 
-**The module keeps all its buttons in the bottom bar** — there is no toolbar over the listing, so the
-listing gets that height. From the left: **Back**, **New archive**, **Extract...** and **Extract
-here**, then the status text and, during a long job, the progress bar and **Cancel**. The current
-location inside the archive is written above the listing. Print and Fit are not in this bar at all;
-neither applies to an archive.
+When you open an archive, look for the zipped folder icon above the list. The header shows the archive name and your current path. A label such as **ZIP archive · 1 file** counts only the folders and files at that level. Hover over a shortened path to see it in full.
+
+**Back**, **New archive**, **Extract...** and **Extract here** are in the bottom bar, followed by the status. During long operations, a progress bar and **Cancel** appear there too. Print and Fit do not apply to archives.
 
 - **Browse without extracting**: open an archive and its contents are listed with **Name**, **Size**
   and **Modified**. Double-click a folder to go in, `U` or the **Back** button to come back out.

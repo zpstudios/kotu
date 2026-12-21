@@ -463,6 +463,7 @@
 | <a id="a453"></a>A453 | 완료 | [파일별 증분 계산](../features/explorer/folder-size-A448-A449.md)을 구현했다. 종료 중 변경과 실행 중 갱신, 이전 캐시 재사용을 검증하고 v0.442.6 공식 배포·설치와 정상 재시작을 마쳤다. [검증과 배포 근거](evidence-index.md#a453-file-delta) | 2026-12-14 사용자 요청 “그럼 그렇게 파일 단위로 변경된 부분만 확인해서 용량 차이만 반영하도록 수정해 줘.” A452에서 한 파일 변경 시 24개 파일을 다시 확인한 점을 지적했다. |
 | <a id="a454"></a>A454 | 완료 | [하위 폴더 보기](../features/explorer/explorer-refresh-A417.md) · [v0.442.7 검증·설치](evidence-index.md#a454-view-mode) | 2026-12-14 사용자 보고 “이 상태에서 '바탕화면' 등 내부 폴더로 들어가면 리스트뷰에서 그리드뷰로 멋대로 바뀌어버리네.” 첨부 두 화면은 상위 목록과 하위 격자다. |
 | <a id="a455"></a>A455 | 완료 | [부분 집계 표시](../features/explorer/folder-size-A448-A449.md) · [v0.442.8 검증·설치](evidence-index.md#a455-folder-display) | 2026-12-19 “1번 하자. 최대한 알아서 할 수 있는 선까지 진행하도록.” [A454](#a454)의 첨부에서 폴더 용량과 부분 집계 문구가 잘리는 문제 및 OneDrive 부분 집계 원인 확인을 선택했다. |
+| <a id="a456"></a>A456 | 완료 | [압축 화면](../features/compression/archive-multiselect.md) · [로컬 검증](evidence-index.md#a456-archive-header) | 2026-12-21 “파일 1개를 가지고 있는 압축 파일을 연 상태인데, 압축파일이 열려있다는 사실이 직관적으로 와닿지 않네.” 한 파일이 든 ZIP 목록 화면을 첨부했다. |
 
 
 <a id="candidate-results"></a>
