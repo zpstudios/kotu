@@ -4,12 +4,23 @@
 
 ## 고정 원문
 
+<a id="a447-text-speed"></a>
+### A447 한글과 Windows 개행이 있는 일반 텍스트
+
+[순차 요청 3번](requirements-completed-index.md#a457)과 [적용 범위](../features/editor/local-text-editor-A401.md#a447-candidate)를 따른다. `artifacts/a447-text-speed/`에서 합성한 UTF-8 3만 줄 3종을 같은 순서로 열었다. `before1/error.txt`는 종료 보호 상태를 수정 여부로 오인한 시험 오류다. 전후 비교에는 전체 버퍼·저장 기준과 실제 dirty 상태를 검사하며, 편집기 활성화 후 내용과 크기가 있는 첫 줄을 확인하고 다음 requestAnimationFrame에서 포커스를 기록한다. 시작점은 DocumentView 생성 직전이다. 화면에 첫 픽셀이 나타나거나 첫 키가 전달된 시각은 아니다. [기존 제보·초기 실측](#a447-text-open)의 원인과 전체 개선율은 미확정이다.
+
+`ui02`·`ui03`의 관측 코드 두 파일이 동일하다. 창 내부 1,344×811에서 `before2`·`before3`와 `after1`·`after2`의 준비용 한 건씩을 빼고 각 조건 6회 중앙값을 `comparison.json`에 기록했다. 한글·탭·CRLF의 네이티브 대입은 3,995.55→0ms, 첫 표시 줄 관측은 5,292.41→1,489.68ms였다. 영문·탭·CRLF는 각각 4,011.89→0ms와 5,345.18→1,286.28ms였다. 이후 한글도 최대 7,771.97ms였고 기존 영문 LF 대조군의 표시 관측도 1,182~7,604ms로 변동했다. 관측 시 편집기 포커스는 전 18/18회, 후 14/18회였다.
+
+로컬 8그룹 1,802시험, 독립 검토, 계측 없는 Test·Standalone 빌드를 통과했다. 네이티브 엔진은 로컬에서 재사용했다. 별도 검수판에서 숨김 실행·활성화 뒤 본문 클릭 전 Enter는 한글 2회와 영문 LF 1회에서 수정 표시를 확인하지 못했다. 클릭 후 한글 3만 줄은 Return·저장으로 CRLF 2바이트만 추가되고 실행 취소·재저장으로 원본 해시가 복원됐다. `initial-0.jpg`와 `korean-saved.json`·`korean-undone.json`을 따른다. 초기화 실패 검수 사본에서 WebView2 DLL 세 개가 빠진 첫 시도(`omitted-runtime.log`)는 제외했다. 다시 대조해 index.html만 제외한 사본에서 네이티브 복구와 동일한 저장·취소를 확인했다(`fallback-retry.json` 및 `fallback-saved.json`·`fallback-undone.json`). 공식 설정 유지와 Test 설정 원문 복원을 확인했다.
+
 <a id="a458-large-directory"></a>
 ### A458 대용량 폴더의 첫 목록 표시
 
 [순차 요청](requirements-completed-index.md#a458)과 [목록 갱신 기준](../features/explorer/entry-reuse-A399.md)을 따른다. `artifacts/a458-large-directory/`의 `before1`·`before2`와 `after1`·`after2`에서 전후 검수판의 동일한 WinUI 목록을 비교했다. 로컬 1바이트 텍스트 파일 24,000개에서 이름순 10,000개를 읽고 세션 정렬·중앙 목록 반영·첫 RenderTargetBitmap 완료까지 측정했다. 각각 2회 실행하고 실행별 첫 회를 제외한 전후 10회씩의 중앙값은 496.67→233.98ms(52.89% 감소)였다. 목록 반영은 264.80→34.59ms, 스캔은 62.08→48.98ms였다. 첫 회 총시간은 이전 757·711ms, 이후 705·377ms로 편차가 컸다. 첫 항목 표시와 상한 경계를 확인했다. 앱 시작·실제 클릭 지연이나 클라우드 폴더로 일반화하지 않는다.
 
 별도 검수 앱의 `grid.json`·`list-ready.json`·`second.json`·`last.json`에서 상위 폴더 행, 보기 전환 뒤 첫 항목 정보 유지, 두 번째 항목 선택과 End로 마지막 09999 선택을 확인했다. Test 설정은 원문 복원했고 정식 설정도 유지됐다. 로컬 8그룹 1,779시험과 Test·Standalone 빌드를 통과했다. 네이티브 엔진 재사용은 로컬 한정이다.
+
+[v0.442.11](https://github.com/zpstudios/kotu/releases/tag/v0.442.11) 제품 `9b466c6fbc5f176df91e39e914bf6fb4960c4238`의 [build](https://github.com/zpstudios/kotu/actions/runs/50852740370)와 [release](https://github.com/zpstudios/kotu/actions/runs/50852740521)에서 각각 8그룹 1,779시험을 통과했다. 최초 다운로드가 157,515,776바이트에서 멈춰 별도 디렉터리에서 재검증했다. `official-ci.json`과 `official-release-retry/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 백업 재대조 뒤 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,452,825바이트, 도우미 두 경로, 설정 보존과 시작 오류 로그 부재를 확인했다. 정식 앱의 초기 모듈을 접근성 트리로 확인했다. 52개 설정 중 업데이트 확인 시각만 바뀌었다.
 
 <a id="a457-cloud-access"></a>
 ### A457 탐색 중 온라인 전용 파일 보호
@@ -147,6 +158,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.10 교체 전 설치·설정 백업 | `artifacts/a458-large-directory/pre-update-backup/`의 1,189파일·451,457,036바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.11.json`을 대조했다. |
 | v0.442.9 교체 전 설치·설정 백업 | `artifacts/a457-cloud-access/pre-update-backup/`의 1,189파일·451,455,434바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.10.json`을 대조했다. |
 | v0.442.8 교체 전 설치·설정 백업 | `artifacts/a456-archive-header/pre-update-backup/`의 1,189파일·451,451,994바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.9.json`에 설치 직전 검증을 기록했다. |
 | v0.442.7 교체 전 설치·설정 백업 | `artifacts/a455-folder-display/pre-update-backup/`의 1,189파일·451,451,004바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본을 대조하고 `pre-install-v0.442.8.json`에 설치 직전 검증을 기록했다. |

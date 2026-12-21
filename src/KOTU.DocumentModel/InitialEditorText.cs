@@ -4,13 +4,26 @@ namespace KOTU.DocumentModel;
 public static class InitialEditorText
 {
     /// <summary>
-    /// Printable ASCII와 LF만 허용한다. CR, TAB, NUL, 다른 제어 문자와 모든 비ASCII는
-    /// 기존 TextBox의 실제 보유 문자열로 기준을 세운다. 일반 Unicode 정규화 판정이 아니다.
+    /// 인쇄 가능한 ASCII·완성형 한글·탭과 한 가지 줄바꿈(LF 또는 CRLF)만 허용한다.
+    /// 혼합 줄바꿈과 단독 CR은 관리 버퍼의 LF 정규화 전에 구별해야 한다.
     /// </summary>
-    public static bool IsPrintableAsciiWithLf(string text)
+    public static bool CanDeferNativeText(string text)
     {
-        foreach (var character in text)
-            if (character != '\n' && (character < ' ' || character > '~')) return false;
+        var seenLf = false;
+        var seenCrlf = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is >= ' ' and <= '~' or >= '가' and <= '힣' or '\t') continue;
+            if (c == '\r')
+            {
+                if (seenLf || i + 1 == text.Length || text[i + 1] != '\n') return false;
+                seenCrlf = true;
+                i++;
+            }
+            else if (c == '\n' && !seenCrlf) seenLf = true;
+            else return false;
+        }
         return true;
     }
 }

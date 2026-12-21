@@ -1190,11 +1190,11 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
                 : DigitCount(CountLines(loaded.Text)) + 1;
         UpdateEditorPadding();
 
-        // A447: 실측한 printable ASCII/LF 문서만 네이티브 선행 대입을 생략한다.
-        // 렌더 기본 문서와 미검수 문자·배포 모드는 기존 TextBox 정규화 계약을 유지한다.
+        // A447: 손실 없이 복원 가능한 일반 본문만 네이티브 선행 대입을 생략한다.
+        // 기준은 관리 버퍼의 LF 본문이고 저장은 원본 _newLine·_encoding을 유지한다.
         VirtualEditorPane? preparedPane = null;
-        if (VirtualEditorGate && !_contentReleased && !_capped && !_truncated &&
-            !IsMarkdownPath(path) && !IsHtmlPath(path) && InitialEditorText.IsPrintableAsciiWithLf(loaded.Text))
+        if (VirtualEditorGate && !_contentReleased && !_capped && !_truncated && !_lossyAtLoad &&
+            !IsMarkdownPath(path) && !IsHtmlPath(path) && InitialEditorText.CanDeferNativeText(loaded.Text))
             preparedPane = PrepareVirtualEditor(loaded.Text, deferNativeText: true);
 
         if (preparedPane is null)
