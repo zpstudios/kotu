@@ -20,9 +20,11 @@
 
 별도 계측판의 `windows-30428.txt`와 `events-30428.txt`에서 창이 활성화되고 WinUI는 실제 편집기 WebView2를 가리켜도 내부 TEXTAREA의 document.hasFocus()는 거짓이었다. `events-29304.txt`는 재열기용 빈 컨트롤을 뺀 대조군으로 같은 증상을 보였다. `events-3660.txt`에서 동일 WebView에 다시 초점을 요청하면 첫 활성화 때는 회복했으나 창 복귀 때는 실패했다. 문서 영역을 거쳐 같은 편집기로 즉시 돌린 뒤 내부 초점과 클릭 전 Enter를 확인했다. 각 시험 종료 때 검수 설정의 마지막 폴더만 바뀌었고 원문을 복원했다.
 
-후속 v0.442.14의 `artifacts/a447-editor-return/r02`에서 8그룹 1,821시험, Test와 Standalone 검증을 통과했다. 활성화 시 해당 편집기에 한정해 초점 상실 이벤트와 60ms 단발 확인 중 한 번만 검사한다. 창 이탈 때도 오는 Esc 해제 알림은 복귀를 취소하지 않는다. 최종 Test에서 영문은 실제 창 전환 후, 한글은 파일을 연 뒤 본문을 클릭하지 않고 첫 Enter를 전달했다. 각 파일의 저장 결과는 원문에 CRLF 한 개만 추가됐다. 두 경우 모두 다시 창을 전환한 뒤 첫 Ctrl+Z와 저장으로 원래 해시를 회복했다(`windows-saved.json`·`windows-undone.json`·`korean-saved.json`·`korean-undone.json`). 본문 클릭 이력이 있는 영문도 전환 후 Enter가 반영됐다. 첫 키를 누를 수 있는 정확한 시각이나 한글 IME 조합은 측정하지 않았다.
+후속 v0.442.14의 `artifacts/a447-editor-return/r02`에서 8그룹 1,821시험, Test와 Standalone 검증을 통과했다. 활성화 시 해당 편집기에 한정해 초점 상실 이벤트와 60ms 단발 확인 중 한 번만 검사한다. 창 이탈 때도 오는 Esc 해제 알림은 복귀를 취소하지 않는다. 최종 Test에서 영문은 실제 창 전환 후, 한글은 파일을 연 뒤 본문을 클릭하지 않고 첫 Enter를 전달했다. 각 파일의 저장 결과는 원문에 CRLF 한 개만 추가됐다. 두 경우 모두 다시 창을 전환한 뒤 첫 Ctrl+Z와 저장으로 원래 해시를 회복했다(`windows-saved.json`·`windows-undone.json`·`korean-saved.json`·`korean-undone.json`). 본문 클릭 이력이 있는 영문도 전환 후 Enter가 반영됐다. 별도 영문 LF 3만 줄 파일도 클릭 전 첫 Enter로 맨 앞에 LF 1바이트만 추가됐고 실행 취소·재저장 뒤 최초 해시와 일치했다(`control-saved.json`·`control-undone.json`). 첫 키를 누를 수 있는 정확한 시각이나 한글 IME 조합은 측정하지 않았다.
 
-검색란에 입력한 `xyz7`은 창 전환 후 Backspace에 변하지 않았고 본문도 변경되지 않았다. 다시 클릭하니 검색어 끝 글자가 지워졌다. 이전 v0.442.13 계측판에서도 같은 현상이 있었다(`old-find-backspace-0.jpg`와 `find-backspace-0.jpg`, 이전 경로의 `events-6996.txt`). 이 관측은 본문 재연결과 구분한다. 창 전환 방식에 따른 차이와 일반 검색란에서의 원인은 미확인이다. 검수 설정 28개는 원문 복원 후 해시가 일치했고 정식 설정 52개는 유지됐다.
+검색란에 입력한 `xyz7`은 창 전환 후 Backspace에 변하지 않았고 본문도 변경되지 않았다. 검색란을 다시 클릭한 뒤 Backspace를 누르자 검색어 끝 글자가 지워졌다. 이전 v0.442.13 계측판에서도 같은 현상이 있었다(`old-find-backspace-0.jpg`와 `find-backspace-0.jpg`, 이전 경로의 `events-6996.txt`). 이 관측은 본문 재연결과 구분한다. 창 전환 방식에 따른 차이와 일반 검색란에서의 원인은 미확인이다. 검수 설정 28개는 원문 복원 후 해시가 일치했고 정식 설정 52개는 유지됐다.
+
+[v0.442.14](https://github.com/zpstudios/kotu/releases/tag/v0.442.14) 제품 `d2af5afd1347c1770a1884d683a1197dc2121281`의 [build](https://github.com/zpstudios/kotu/actions/runs/51056001951)와 [release](https://github.com/zpstudios/kotu/actions/runs/51056001839)에서 각각 8그룹 1,821시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. v0.442.12 정상 종료 때 너비·높이·위치 4개 값이 저장됐다. 나머지 48개 설정이 유지된 것을 확인한 뒤 종료 직후 값을 백업하고 재대조해 v0.442.14 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,469,209바이트, 도우미 두 경로, 설정 보존과 시작 오류 로그 부재를 확인했다. 정식 앱을 다시 실행해 하드웨어 화면을 확인했다. 종료 직후 설정 52개 중 업데이트 확인 시각만 바뀌었다.
 
 <a id="a447-editor-start"></a>
 ### A447 편집기 초기화와 첫 입력 초점
@@ -195,6 +197,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.12 교체 전 설치·설정 백업 | `artifacts/a447-editor-return/pre-update-backup/`의 1,189파일·451,458,061바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.14.json`을 대조했다. |
 | v0.442.11 교체 전 설치·설정 백업 | `artifacts/a447-text-speed/pre-update-backup/`의 1,189파일·451,458,060바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.12.json`을 대조했다. |
 | v0.442.10 교체 전 설치·설정 백업 | `artifacts/a458-large-directory/pre-update-backup/`의 1,189파일·451,457,036바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.11.json`을 대조했다. |
 | v0.442.9 교체 전 설치·설정 백업 | `artifacts/a457-cloud-access/pre-update-backup/`의 1,189파일·451,455,434바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.10.json`을 대조했다. |
