@@ -2,6 +2,10 @@
 
 A438 in v0.435.0 extends PDF and HWP search through the read-only [page/document search contract](paged-document-search-A438.md). The PDF exclusion below describes the original A396 implementation; existing text/Markdown editing and replacement behavior remains unchanged.
 
+## Returning to the Find box
+
+When switching back to a text document, the Find box should accept keyboard input at the existing caret or selection if it still owns focus. Backspace uses the standard text field behavior. Changing focus to another control takes precedence. The editor must leave the document unchanged when the query is edited. See the [window switching checks](../../history/evidence-index.md#a447-search-return).
+
 ## 2026-10-23 reinforcement — v0.401.0
 
 Removed the idle `Enter text to find` helper in both initialization XAML and runtime presentation.

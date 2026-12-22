@@ -27,7 +27,7 @@ public sealed partial class DocumentView
     private void ObserveReadyFocus()
     {
         if (XamlRoot is not { Content: { } scope } root) return;
-        if (_readyFocusScope is null && (_readyFocus is not null || _returnFocus is not null))
+        if (_readyFocusScope is null && (_readyFocus is not null || _returnFocus is not null || _findReturn is not null))
         {
             _readyFocusScope = scope;
             // 관찰만 한다. 입력 자체를 소비하거나 나중에 재생하지 않는다.
@@ -38,7 +38,7 @@ public sealed partial class DocumentView
         {
             if (_activation is null)
             {
-                if (_readyFocus is null && _virtualEditor is not { IsReady: true, HasActivated: true }) return;
+                if (_readyFocus is null && _virtualEditor is not { IsReady: true, HasActivated: true } && !OwnsFindFocus) return;
                 if (root.ContentIslandEnvironment is not { } environment) return;
                 _activation = InputActivationListener.GetForWindowId(environment.AppWindowId);
                 if (_activation is null) return;
@@ -55,9 +55,11 @@ public sealed partial class DocumentView
     private void OnStartupActivation(InputActivationListener sender, InputActivationListenerActivationChangedEventArgs args)
     {
         if (!ReferenceEquals(sender, _activation)) return;
+        var find = _findReturn;
         EndReturnFocus();
         var active = sender.State == InputActivationState.Activated;
         _readyFocus?.SetActive(active);
+        if (HandleFindActivation(sender.State, find)) return;
         if (!active || TryBeginReturnFocus()) return;
         if (_readyFocus is { } request) QueueReadyFocus(request);
     }
@@ -100,7 +102,7 @@ public sealed partial class DocumentView
         _readyFocus = null;
         _readyFocusFromNewFileButton = false;
         EndReturnFocus();
-        if (_virtualEditor is not { IsReady: true }) StopEditorActivation();
+        if (_virtualEditor is not { IsReady: true } && !OwnsFindFocus) StopEditorActivation();
     }
 
     private void RemoveFocusInputHandlers()

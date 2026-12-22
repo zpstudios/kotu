@@ -13,6 +13,17 @@
 
 정상 종료 뒤 `final-KOTU-before.json`과 `final-KOTU-after.json`을 대조했다. 시험 경로로 바뀐 마지막 폴더만 복원하고 업데이트 확인 시각은 유지했다. 재시작한 Hardware 화면과 `final-after-restart.json`에서 검수 전 대비 52키 중 확인 시각만 바뀌고 창 기하와 나머지 설정은 유지됐다. 시작 오류 로그는 없었다. 검수판 28키의 원문 해시도 일치했다.
 
+<a id="a447-search-return"></a>
+### A447 창 복귀 후 텍스트 편집기 검색란
+
+2026년 12월 22일 사용자가 “그럼 창 전환 후 검색란에서 백스페이스가 안 먹는 문제도 해결해 줘.”라고 요청했다. [이전 대조](#a447-editor-return)에서 `xyz7`을 입력하고 다른 창에 갔다가 돌아오면 첫 Backspace 뒤에도 그대로였다. 검색란을 다시 클릭한 뒤에는 `xyz`로 바뀌었다. 이전 계측판의 `artifacts/a447-editor-start/events-6996.txt`에서 비활성화와 재활성화 뒤 WinUI는 FindBox를 가리켰으나 해당 키의 미리 보기 이벤트는 관측되지 않았다. [검색란 동작](../features/editor/find-replace-A396.md)을 따른다.
+
+v0.442.15의 `artifacts/a447-search-return/r01`은 1,830시험 통과 뒤에도 창 복귀 직후 검색란을 한 번 다시 선택하는 방식으로는 실패했다(`t1-return-0.jpg`·`t1-delete-0.jpg`). 같은 소스에서 별도 계측판 `ui01`을 만들었다. `trace-1744.txt`에서 첫 복귀 후 11ms에 초점 설정은 성공했으나 45ms에 검색란 초점 상실을 마지막으로 관측했다. WinUI의 논리 대상은 여전히 FindBox였고 첫 Backspace는 전달되지 않았다. 다음 전환에서 즉시 요청 뒤 약 0.15초에 다시 요청한 실험에서는 초점을 얻은 상태로 끝났고 클릭 없이 `xyz7`이 `xyz`로 바뀌었다(`diag-second-0.jpg`·`diag2-back-0.jpg`). 이는 계측판에서 확인한 이벤트 순서로, 모든 환경의 고정 시간이나 정확한 첫 입력 가능 시각을 뜻하지 않는다.
+
+최종 r02는 창 활성화 90ms 뒤 한 번만 같은 문서·검색란·선택과 입력 상태를 다시 확인한다. 키를 재전송하거나 검색어를 고쳐 쓰지 않는다. 로컬 네이티브 재사용 빌드의 8개 그룹 1,831시험을 통과했고 Test·Standalone에서 진단 코드를 제외한 구성을 확인했다(`local-build-verification.json`). 별도 Test에서 3만 줄 합성 문서 `windows.txt`를 열고 정식 앱으로 전환했다가 돌아와 검색란을 다시 클릭하지 않고 첫 Backspace를 눌렀다. 끝에서 `xyz7`→`xyz`, 가운데 역방향 선택에서 `alpXYha`→`alpha`와 본문 검색 일치, 커서만 p 뒤에 둔 경우 `alpha`→`alha`를 확인했다(`t2-return-0.jpg`·`t2-delete-0.jpg`·`t2-selection-return-0.jpg`·`t2-selection-0.jpg`·`t2-mid-return-0.jpg`·`t2-mid-delete-0.jpg`).
+
+검색어 편집 중 본문 수정 표시가 없었다. Esc로 본문에 돌아가 Enter로 편집하고 Ctrl+Z로 원복해 수정 표시가 사라졌다(`t2-esc-0.jpg`·`t2-body-0.jpg`·`t2-undo-0.jpg`). 정상 종료 뒤 합성 파일과 정식 설정 52개가 그대로였고 Test 설정은 마지막 폴더만 달라져 28개 원문 바이트를 복원했다. 창 복귀 화면을 확인한 뒤 첫 키를 눌렀으며 90ms 안의 키 전달과 IME 조합 중 전환은 실측하지 않았다.
+
 <a id="a447-editor-return"></a>
 ### A447 창 전환 뒤 편집기 키 입력
 

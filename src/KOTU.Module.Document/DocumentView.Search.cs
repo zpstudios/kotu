@@ -63,9 +63,19 @@ public sealed partial class DocumentView
         SearchToolsInlineHost.Content = _searchTools;
         PageInfoText.MaxWidth = 110;
         PageInfoText.TextTrimming = TextTrimming.CharacterEllipsis;
-        FindBox.TextChanging += (_, _) => InvalidateTextSearch();
+        FindBox.GotFocus += (_, _) => ObserveReadyFocus();
+        FindBox.TextChanging += (_, _) =>
+        {
+            if (_findReturn is not null) EndReturnFocus();
+            InvalidateTextSearch();
+        };
         ReplaceBox.TextChanging += (_, _) => _replacementCancellation?.Cancel();
-        FindBox.TextCompositionStarted += (_, _) => { _findComposing = true; InvalidateTextSearch(); };
+        FindBox.TextCompositionStarted += (_, _) =>
+        {
+            if (_findReturn is not null) EndReturnFocus();
+            _findComposing = true;
+            InvalidateTextSearch();
+        };
         FindBox.TextCompositionEnded += (_, _) => { _findComposing = false; QueueTextSearch(selectMatch: true); };
         ReplaceBox.TextCompositionStarted += (_, _) => _replaceComposing = true;
         ReplaceBox.TextCompositionEnded += (_, _) => _replaceComposing = false;

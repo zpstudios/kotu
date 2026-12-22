@@ -1,6 +1,7 @@
 using KOTU.DocumentModel;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
 namespace KOTU.Module.Document;
@@ -8,6 +9,74 @@ namespace KOTU.Module.Document;
 public sealed partial class DocumentView
 {
     private EditorReturnFocus? _returnFocus;
+    private FindReturnFocus? _findReturn;
+
+    private bool OwnsFindFocus => !_contentReleased && IsLoaded && XamlRoot is { } root &&
+        ReferenceEquals(FindBox.XamlRoot, root) && ReferenceEquals(FocusManager.GetFocusedElement(root), FindBox);
+
+    private bool CanReturnFindFocus() =>
+        !_contentReleased && IsLoaded && CanSearchText && FindBox.IsLoaded && FindBox.IsEnabled &&
+        FilenameFilterSlot.Visibility != Visibility.Visible &&
+        SearchPanel.Visibility == Visibility.Visible && FindBox.Visibility == Visibility.Visible &&
+        !_findComposing && !_replaceComposing && !_editorComposing && !_replaceBusy &&
+        !_virtualCloseInProgress && !_virtualSaveBarrierInProgress && !_documentSession.IsSaving &&
+        !_viewTransitionInProgress && _virtualEditor is not { IsFrozen: true } &&
+        !_searchFlyoutOpen && !_searchReturnFocusAfterClose && !HasUnrelatedSearchPopup();
+
+    private bool HandleFindActivation(InputActivationState state, FindReturnFocus? previous)
+    {
+        if (state == InputActivationState.Deactivated)
+        {
+            if (!OwnsFindFocus || !CanReturnFindFocus()) return false;
+            _findReturn = new FindReturnFocus(_openSeq, FindBox.SelectionStart, FindBox.SelectionLength);
+            ObserveReadyFocus();
+            return true;
+        }
+        if (state != InputActivationState.Activated || previous is null ||
+            !previous.TryQueue(OwnsFindFocus, _openSeq, FindBox.SelectionStart, FindBox.SelectionLength) ||
+            !CanReturnFindFocus()) return false;
+        _findReturn = previous;
+        ObserveReadyFocus();
+        _ = RestoreFindAfterActivationAsync(previous);
+        return true;
+    }
+
+    private async Task RestoreFindAfterActivationAsync(FindReturnFocus request)
+    {
+        // 첫 LostFocus 뒤에도 WinUI의 GotFocus·LostFocus가 이어졌다. 전환이 끝날 시간을 한 번만 둔다.
+        await Task.Delay(90);
+        if (ReferenceEquals(_findReturn, request)) RestoreFindFocus(request);
+    }
+
+    private void RestoreFindFocus(FindReturnFocus request)
+    {
+        bool Current() => ReferenceEquals(_findReturn, request) &&
+            _activation?.State == InputActivationState.Activated && CanReturnFindFocus() &&
+            XamlRoot is { } root && ReferenceEquals(root.Content, _readyFocusScope) &&
+            ReferenceEquals(root, FindBox.XamlRoot) &&
+            request.Matches(_openSeq, FindBox.SelectionStart, FindBox.SelectionLength);
+
+        // 재전달 과정에서만 자동 선택을 억제한다. Select로 새 범위를 쓰면 역방향 선택을 잃는다.
+        void PreserveSelection(TextBox sender, TextBoxSelectionChangingEventArgs args)
+        {
+            if (ReferenceEquals(_findReturn, request)) args.Cancel = true;
+        }
+        try
+        {
+            if (!request.TryBeginRestore(Current() && OwnsFindFocus)) return;
+            FindBox.SelectionChanging += PreserveSelection;
+            try
+            {
+                // WinUI의 논리 대상이 그대로여도 창 복귀 뒤 네이티브 키 입력이 끊길 수 있다.
+                if (!Focus(FocusState.Programmatic) || !Current() || XamlRoot is not { } root ||
+                    !ReferenceEquals(FocusManager.GetFocusedElement(root), this)) return;
+                FindBox.Focus(FocusState.Programmatic);
+            }
+            finally { FindBox.SelectionChanging -= PreserveSelection; }
+        }
+        catch (Exception) { /* 닫힘·재진입 중에는 다른 대상으로 재시도하지 않는다. */ }
+        finally { if (ReferenceEquals(_findReturn, request)) EndReturnFocus(); }
+    }
 
     // 창 복귀 시 이미 이 WebView가 WinUI 입력 대상인 경우에만 DOM과의 연결을 확인한다.
     // 셸의 중립 버튼, 본문 밖의 입력란, 다른 창에서 초점을 가져오지 않는다.
@@ -65,6 +134,7 @@ public sealed partial class DocumentView
     private void EndReturnFocus()
     {
         _returnFocus = null;
+        _findReturn = null;
         if (_readyFocus is null) RemoveFocusInputHandlers();
     }
 }
