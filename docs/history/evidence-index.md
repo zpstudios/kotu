@@ -13,6 +13,24 @@
 
 정상 종료 뒤 `final-KOTU-before.json`과 `final-KOTU-after.json`을 대조했다. 시험 경로로 바뀐 마지막 폴더만 복원하고 업데이트 확인 시각은 유지했다. 재시작한 Hardware 화면과 `final-after-restart.json`에서 검수 전 대비 52키 중 확인 시각만 바뀌고 창 기하와 나머지 설정은 유지됐다. 시작 오류 로그는 없었다. 검수판 28키의 원문 해시도 일치했다.
 
+<a id="a447-input-probe"></a>
+### A447 첫 표시와 입력 확인
+
+2026년 12월 22일 사용자가 “1번부터 마무리하고 2번까지 진행해 줘. 최대한 알아서 할 수 있는 선까지 진행하도록.”으로 편집기 후속 검증과 [All Readable 전환 조사](#a380-switch-probe)를 차례로 선택했다. [v0.442.15 검색란 수리](#a447-search-return) 뒤 별도 Test에 이벤트 시각과 종류만 남기는 관찰 코드를 더했다. `artifacts/a447-input-probe/`의 `add-observers.ps1`과 `trace-25196.txt`·`startup-observation.json`을 따른다.
+
+합성 한글 3만 줄을 인수로 숨김 실행한 1회에서 Main 기준 파일 열기 진입은 600ms, 본문 표시 전환 호출은 2,402ms, 호스트 Rendering 콜백은 2,421ms였다. 읽기 작업 요청부터 UI 재개까지 80ms, WebView2 초기화 969ms, 본문 전송 후 검증까지 261ms였다. 2,440ms의 내부 입력란은 표시 상태였지만 문서 초점은 확인되지 않았고 2,442ms에 WebView 초점 이벤트가 왔다. 화면 캡처와 새 창 조회 후 활성화는 각각 0x80070057·0x80070005로 실패했다. 이 관찰은 첫 픽셀이나 실제 키 수신 시각, 20초 제보의 원인을 확정하지 않는다. 연결 중단 당시 Test PID 25196은 합성 문서를 연 채였다. 검수를 마치고 정상 종료 후 같은 폴더의 `restore-review.ps1`은 `p01/swap.json`과 `p01/prior/`의 검수판 DLL 3개, `ko1-KOTU.Test-before.json`의 설정 원문으로 복원한다. 다른 프로세스나 설정 변경이 있으면 복원 전 중단한다.
+
+`model-test.ps1`·`model-results.json`에서 한글·영문 CRLF와 영문 LF 문서 처음·중간·끝에 조합·삭제를 모사한 변경 54건을 적용했다. 매번 스냅샷과 줄 수를 검증하고 원문으로 돌아왔다. 검색란 위치·선택·복구 조건 48조합과 이전 활성화 요청 무효화를 확인했다. 실제 Windows IME 조합과 구분한다. 관찰 코드 없는 별도 사본에서 DocumentModel 280개·Core 958개 시험이 통과했다(`p02/test-results/`).
+
+<a id="a380-switch-probe"></a>
+### A380 All Readable 전환 조사
+
+[순차 요청 2번](#a447-input-probe)으로 [최초 제보](../verification/qa-report-2026-10-02.md)와 [당시 조사](../verification/crash-investigation-2026-10-02-A380.md)를 대조했다. `artifacts/a380-switch-probe/events.json`에서 2026년 10월 2일 11:41:59 정식 v0.371.0의 Windows Application Error 1000 보고서 ID·모듈·예외 코드와 오프셋이 일치한다. 12월 22일 조회 시 PID 21512와 이름이 맞는 사용자 덤프가 없었고 정식판·검수판 모두 임시 폴더의 현재·회전 전환 로그가 없었다. 12월 22일 별도 편집기 시험판의 두 오류는 프로세스·버전·예외 코드가 달라 원래 제보의 재현으로 세지 않는다.
+
+화면 연결 없이 `Probe.csproj`·`Program.cs`에서 관찰 코드를 넣지 않은 v0.442.15 검수판 Core·Archive와 실제 libVLC·7z를 사용했다. 제품의 ChildContentHost·ContentContractSession과 자식 대역을 연결했다. `b01/round01.log`에서 내장 MP3를 무음 출력으로 10회 재생하고 진행과 일시정지를 확인했다. 매번 플레이어 중지·해제와 잘못된 ZIP 목록 읽기 구간이 겹쳤다. 10회 모두 정상적으로 실패를 처리하고 현재 자식의 실패 5회는 전달, 교체 전 자식의 뒤늦은 실패 5회는 차단했다. 정상 ZIP 대조 11회도 통과했다. 실제 WinUI·F11 목록·다중 창·VU 미터·장치 출력을 포함하지 않아 과거 종료의 해결 증거로 삼지 않는다.
+
+중첩 열기 요청은 `reentry/prepare.ps1`로 현행 AllReadableView의 TryOpenFile·ShowChild·DetachChild·ReleaseContent와 MainWindow의 ConfirmDiscardAsync·OpenFile 중 해당 분기를 추출해 대조했다. `reentry/r01/result.log`의 6조건은 실제 ChildContentHost와 시각 요소 대역, 한 번만 다른 파일을 여는 합성 트레이 알림을 사용했다. 직접 호출에서 이전 자식 해제 중 중첩되면 중복 부착 예외가 났고, 정리 후에도 새 ZIP 대역의 해제 횟수는 0이었다. 새 자식 부착 중 중첩되면 세션과 화면·하단 바가 달랐다. 셸 경유 두 조건에서는 닫기 확인이 끝난 뒤에도 열기 범위가 끝날 때까지 중첩 요청을 막았다. 중첩 없는 대조군은 모두 일치했다. 실제 트레이 갱신에서 파일을 다시 여는 경로는 확인하지 못했으므로 직접 호출 결과를 F11 종료 원인으로 단정하지 않는다.
+
 <a id="a447-search-return"></a>
 ### A447 창 복귀 후 텍스트 편집기 검색란
 
@@ -41,6 +59,8 @@ v0.442.15의 `artifacts/a447-search-return/r01`은 1,830시험 통과 뒤에도 
 
 <a id="a447-editor-start"></a>
 ### A447 편집기 초기화와 첫 입력 초점
+
+2026년 12월 22일 사용자 요청은 “그럼 텍스트 편집기의 간헐적인 초기화 지연과 첫 입력 초점 문제도 해결해 줘.”였다.
 
 [한글·탭·CRLF 경로 개선](#a447-text-speed) 후 남은 지연을 `artifacts/a447-editor-start/`에서 추적했다. 합성 UTF-8 3만 줄의 본문을 바꾸지 않고 DocumentView 생성부터 확인했다. 같은 PC에서 이번 화면 내부 크기는 667×389.5였으므로 이전 1,344×811 결과와 시간 비율을 비교하지 않는다.
 

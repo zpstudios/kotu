@@ -387,7 +387,7 @@
 | <a id="a377"></a>A377 | 완료 | PDF Fit width에서 내부 패널의 가운데 확대 때문에 생기는 왼쪽 여백과 우측 잘림 수리 | L542–549 |
 | <a id="a378"></a>A378 | 완료 | 손상·비압축 ZIP을 암호 파일로 오판하고 취소 후 `Reading archive...`가 남는 문제 | L504–522 |
 | <a id="a379"></a>A379 | 완료 | Settings Mission Statement의 `settings.ini beside the app` 문구를 실제 설정 정책과 일치시키기 | L523–535 |
-| <a id="a380"></a>A380 | 열림 | [현재 범위](../REQUIREMENTS.md#a380) | L467–479 · [이관 전 결과·조건](https://github.com/zpstudios/kotu/blob/8d93960dcc27a352188b55cfcb4d3b415f2cff13/docs/REQUIREMENTS.md#L21) |
+| <a id="a380"></a>A380 | 열림 | [현재 범위](../REQUIREMENTS.md#a380) · [A447 후속과 함께 선택](evidence-index.md#a380-switch-probe) | L467–479 · [이관 전 결과·조건](https://github.com/zpstudios/kotu/blob/8d93960dcc27a352188b55cfcb4d3b415f2cff13/docs/REQUIREMENTS.md#L21) |
 | <a id="a381"></a>A381 | 완료 | PDF Contain이 하단 바를 제외한 가시 영역에 페이지 전체를 넣지 못함 | L480–495 |
 | <a id="a382"></a>A382 | 완료 | 편집 중 Alt+Enter와 녹화 저장 후속은 v426 정식 배포 완료. 옛 v425 이후 ‘배포 전’ 체크포인트는 이력. [통합 후속](../features/recording/recording-save-and-editor-fullscreen.md) | L496–503 · [유효 판정](https://github.com/zpstudios/kotu/blob/67c4b1c834a15e45b53f8d5f8e29466dc5ce9172/docs/REQUIREMENTS.md#L57) |
 | <a id="a383"></a>A383 | 후속 A416·A417로 대체 | 상위 첫 항목 요구는 후속 A416·A417에서 다뤘다. 예전 `..` 타일 모양 제안은 현재 아이콘 계약을 덮어쓰지 않는다. [A416](../features/explorer/explorer-selection-layout-A416.md), [A417](../features/explorer/explorer-refresh-A417.md) | L447–466 · [유효 판정](https://github.com/zpstudios/kotu/blob/67c4b1c834a15e45b53f8d5f8e29466dc5ce9172/docs/REQUIREMENTS.md#L58) |
