@@ -26,6 +26,7 @@ internal static class HotkeySupport
     /// </summary>
     internal const string PassThroughTag = "kotu.hotkey.passthrough";
     internal const string VirtualTextInputTag = "kotu.text.virtual";
+    internal const string NeutralShellFocusTag = "kotu.focus.shell.neutral";
     internal const string ExplorerLetterContextTag = "kotu.explorer.letters";
 
     /// <summary>비주얼 트리 상향 탐색 상한 — 비정상 트리에서의 무한 순회 방어.</summary>

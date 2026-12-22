@@ -377,6 +377,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         };
         Unloaded += (_, _) =>
         {
+            CancelReadyFocus();
             EditorDecorDiagnostics.Changed -= ApplyEditorDecorDiagnostics;
             UnsubscribeVirtualAppearance();
             SuspendTextSearch();
@@ -996,15 +997,18 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     private async void OpenInitialPathAsync(string path)
     {
         var seq = ++_openSeq;
+        // 파일 확인과 읽기 중에도 사용자가 누른 버튼·Tab을 기억한다. 읽기 후 다시 요청하지 않는다.
+        if (VirtualEditorGate && !Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            RequestReadyFocus();
         UpdateSearchAvailability();
         try
         {
             var exists = await Worker.Run(_ => File.Exists(path));
             if (seq != _openSeq) return;
             if (exists) OpenAny(path);
-            else PlaceholderText.Visibility = Visibility.Visible;
+            else { CancelReadyFocus(); PlaceholderText.Visibility = Visibility.Visible; }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { if (seq == _openSeq) CancelReadyFocus(); }
     }
 
     private void OpenAny(string path)
@@ -1054,6 +1058,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     {
         DiagTrace.Write("document", "OpenPath " + path); // A352 배치 1
         var seq = ++_openSeq;
+        if (_readyFocus is not null) _readyFocusSequence = seq;
         UpdateSearchAvailability();
         _performance?.Stop("document-replaced");
         _performance = null;
@@ -1086,11 +1091,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         catch (OperationCanceledException)
         {
             capture?.Stop("open-cancelled");
+            if (seq == _openSeq) CancelReadyFocus();
             return; // 뷰가 내려가며 워커가 닫힘
         }
         catch (Exception ex)
         {
             capture?.Stop("open-failed");
+            if (seq == _openSeq) CancelReadyFocus();
             PlaceholderText.Text = "Failed to open: " + ex.Message;
             PlaceholderText.Visibility = Visibility.Visible;
             return;
@@ -1164,7 +1171,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     private void ApplyLoadedText(string path, LoadedText loaded)
     {
         var seq = _openSeq;
-        CloseVirtualEditor();
+        CloseVirtualEditor(keepReadyFocus: true);
         _nativeRecovery = false;
         HidePdf(); // PDF → 텍스트 전환 (A16)
         _path = path;
@@ -1269,6 +1276,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         if (_contentReleased || seq != _openSeq || (preparedPane is not null && !ReferenceEquals(preparedPane, _virtualEditor))) return;
         _performance?.Applied();
         TryOpenVirtualEditor(preparedPane, seq);
+        if (seq == _openSeq && _virtualEditor is null) CancelReadyFocus();
     }
 
     // A256(2026-08-27): 하단 바 Open 버튼(A223)과 그 클릭 핸들러(FileOpenPicker) ·
@@ -1333,6 +1341,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private void StartUntitled()
     {
+        var fromNewFileButton = _shownPath is null && !_untitled && XamlRoot is { } root &&
+            ReferenceEquals(FocusManager.GetFocusedElement(root), NewFileButton);
         CloseVirtualEditor();
         _nativeRecovery = false;
         _performance?.Stop("surface-changed");
@@ -1385,7 +1395,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         // 시작해(XAML) "막 Visible로 바꾼 직후·레이아웃 전" 호출. 실패하면 재시도 표지를 세워
         // LayoutUpdated 훅이 레이아웃이 실제로 돈 뒤 다시 앉힌다(메서드 주석 참고).
         FocusEditorForEditing();
-        TryOpenVirtualEditor();
+        TryOpenVirtualEditor(fromNewFileButton: fromNewFileButton);
     }
 
     // ---------- 에디터 포커스 (A294 — 무제 캐럿 수리) ----------
@@ -1411,11 +1421,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         {
             _editorFocusPending = false;
             if (pane.IsReady) _ = FocusActiveEditorAsync();
-            else
-            {
-                _readyFocusRequested = true;
-                _readyFocusOrigin = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
-            }
+            else RequestReadyFocus();
             return;
         }
         _editorFocusPending = !EditorBox.Focus(FocusState.Programmatic);

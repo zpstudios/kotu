@@ -24,8 +24,6 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     private bool _viewTransitionInProgress;
     private bool _contentReleased;
     private bool _nativeRecovery;
-    private object? _readyFocusOrigin;
-    private bool _readyFocusRequested;
     private Button? _recoverEditorButton;
     private bool _recoveryInProgress;
     private sealed class CloseAttempt(VirtualEditorPane pane)
@@ -52,6 +50,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             pane.Changed += changes =>
             {
                 if (!ReferenceEquals(pane, _virtualEditor)) return;
+                CancelReadyFocus();
                 _textRevision++;
                 _textSnapshot = null;
                 QueueTextSearch();
@@ -94,6 +93,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
                 if (Current()) EditorFullscreenShortcutRequested?.Invoke(request.WithLifetime(Current));
             };
             pane.Shortcut += key => { if (ReferenceEquals(pane, _virtualEditor)) OnVirtualShortcut(key); };
+            pane.FocusSurfaceLoaded += () => { if (ReferenceEquals(pane, _virtualEditor)) CompleteReadyFocus(); };
             pane.ActionFailed += reason => { if (ReferenceEquals(pane, _virtualEditor)) _ = ShowMessageAsync("Could not edit text", reason); };
             pane.Failed += reason =>
             {
@@ -113,7 +113,8 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         }
     }
 
-    private async void TryOpenVirtualEditor(VirtualEditorPane? preparedPane = null, int? preparedSequence = null)
+    private async void TryOpenVirtualEditor(VirtualEditorPane? preparedPane = null, int? preparedSequence = null,
+        bool fromNewFileButton = false)
     {
         var seq = _openSeq;
         if (preparedSequence is { } expectedSequence && seq != expectedSequence) return;
@@ -132,8 +133,8 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             pane = preparedPane;
         }
         _editorFocusPending = false;
-        _readyFocusRequested = !_viewMode;
-        _readyFocusOrigin = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+        if (_viewMode) CancelReadyFocus();
+        else if (preparedSequence is null) RequestReadyFocus(fromNewFileButton);
         bool ok;
         try
         {
@@ -160,9 +161,10 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         if (ok)
         {
             _nativeInitialTextDeferredFor = null;
+            // activate 전에 부착되지 않았던 표면도 확인한다. 처리 중인 초점 요청은 중복 전송하지 않는다.
+            CompleteReadyFocus();
             RefreshActiveEditorSurface();
             QueueTextSearch();
-            CompleteReadyFocus();
             return;
         }
         ReturnToNativeAfterInitialFailure(pane);
@@ -170,6 +172,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     private void OnVirtualShortcut(string key)
     {
+        CancelReadyFocus();
         if (key == "escape-released") { TryTextSearchCommand(TextSearchCommand.EscapeReleased); return; }
         if (_virtualEditor is not { IsReady: true, IsFailed: false } pane || pane.Buffer.IsComposing ||
             !IsActiveEditorAvailable || _contentReleased || !IsLoaded || XamlRoot is null || !pane.IsLoaded) return;
@@ -235,11 +238,19 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     private void CompleteReadyFocus()
     {
-        if (!_readyFocusRequested || !IsLoaded || _contentReleased || _viewMode || !IsActiveEditorAvailable) return;
-        _readyFocusRequested = false;
+        if (_readyFocus is not { } request || !IsLoaded || _contentReleased || _viewMode) return;
+        ObserveReadyFocus();
+        if (!IsActiveEditorAvailable || !ReferenceEquals(request, _readyFocus)) return;
         var focused = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
-        if (focused is null || ReferenceEquals(focused, this) || ReferenceEquals(focused, EditorBox) ||
-            ReferenceEquals(focused, _readyFocusOrigin)) _ = FocusActiveEditorAsync();
+        if (!CanGiveReadyFocus(focused)) { CancelReadyFocus(); return; }
+        if (_virtualEditor is not { } pane)
+        {
+            CancelReadyFocus();
+            _ = FocusActiveEditorAsync();
+            return;
+        }
+        if (pane.FocusSurfaceAttached && request.TryBegin() is { } ticket)
+            _ = GiveReadyFocusAsync(pane, request, ticket);
     }
 
     private async Task ChangeViewModeAsync()
@@ -286,6 +297,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             ReturnToNativeAfterInitialFailure(pane);
             return;
         }
+        CancelReadyFocus();
         SetDirty(true);
         UpdateSearchAvailability();
         UpdateViewToggle();
@@ -310,7 +322,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         var seq = _openSeq;
         var deferredText = ReferenceEquals(pane, _nativeInitialTextDeferredFor) ? pane.Buffer.Text : null;
         var stamp = _documentSession.DiskStamp;
-        CloseVirtualEditor();
+        CloseVirtualEditor(keepReadyFocus: true);
         if (_contentReleased || seq != _openSeq || _virtualEditor is not null) return;
         _nativeRecovery = true;
         if (deferredText is not null)
@@ -386,7 +398,6 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     {
         if (_contentReleased) return;
         _contentReleased = true;
-        _readyFocusRequested = false;
         CloseVirtualEditor();
         _openSeq++;
         _renderSeq++;
@@ -414,8 +425,9 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         CloseHtmlPane();
     }
 
-    private void CloseVirtualEditor()
+    private void CloseVirtualEditor(bool keepReadyFocus = false)
     {
+        if (!keepReadyFocus) CancelReadyFocus();
         _nativeInitialTextDeferredFor = null;
         if (_virtualEditor is not { } pane) return;
         _searchSelectionRequests.Cancel();

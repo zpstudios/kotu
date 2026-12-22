@@ -176,6 +176,9 @@ public sealed partial class MainWindow : Window
     public MainWindow(WindowManager manager)
     {
         InitializeComponent();
+        // 셸 초기 포커스가 자동으로 놓이는 두 지점만 문서 입력으로 넘길 수 있다.
+        StartButton.Tag ??= HotkeySupport.NeutralShellFocusTag;
+        ShellFocusAnchor.Tag ??= HotkeySupport.NeutralShellFocusTag;
         Appearance.LiveDesign.AttachWindow(this, RootLayout);
         Title = Branding.AppName;
         _manager = manager;

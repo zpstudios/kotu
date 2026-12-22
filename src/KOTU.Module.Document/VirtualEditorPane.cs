@@ -17,6 +17,7 @@ internal sealed partial class VirtualEditorPane : UserControl
     private readonly TaskCompletionSource<bool> _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _layout = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WebView2? _view;
+    private EditorBrowserHold? _browser;
     private readonly EditorSurfaceLifetime _surfaceLifetime = new();
     private bool _closed => _surfaceLifetime.IsReleased;
     private bool _failed => _surfaceLifetime.IsFailed;
@@ -37,6 +38,7 @@ internal sealed partial class VirtualEditorPane : UserControl
     public event Action<int>? ZoomRequested;
     public event Action<string>? Failed;
     public event Action<string>? ActionFailed;
+    public event Action? FocusSurfaceLoaded;
 
     public VirtualEditorPane(string text)
     {
@@ -50,7 +52,16 @@ internal sealed partial class VirtualEditorPane : UserControl
         Unloaded += OnUnloaded;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs args) => _surfaceLifetime.Attach();
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        _surfaceLifetime.Attach();
+        if (FocusSurfaceAttached) FocusSurfaceLoaded?.Invoke();
+    }
+
+    private void OnViewLoaded(object sender, RoutedEventArgs args)
+    {
+        if (FocusSurfaceAttached) FocusSurfaceLoaded?.Invoke();
+    }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _surfaceLifetime.Detach();
@@ -78,8 +89,11 @@ internal sealed partial class VirtualEditorPane : UserControl
             if (_closed) return false;
             if (ActualWidth > 0 && ActualHeight > 0) _layout.TrySetResult(true);
             await _layout.Task.WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
+            if (_closed) return false;
+            _browser = EditorBrowserHold.Enter(XamlRoot);
             _view = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent,
                 Tag = KOTU.Input.HotkeySupport.VirtualTextInputTag };
+            _view.Loaded += OnViewLoaded;
             Content = _view;
             await _view.EnsureCoreWebView2Async();
             if (_closed || _view?.CoreWebView2 is not { } core) return false;
@@ -110,8 +124,13 @@ internal sealed partial class VirtualEditorPane : UserControl
             IsReady = !_closed && !_failed;
             if (IsReady)
             {
+                // 준비된 표면은 편집 허용 전에 focus를 먼저 큐에 넣는다. 응답은 기다리지 않는다.
+                if (FocusSurfaceAttached) FocusSurfaceLoaded?.Invoke();
+                // WinUI Focus의 동기 콜백에서 문서가 교체·해제되거나 초기화가 실패할 수 있다.
+                if (_closed || _failed || !IsReady) return false;
                 Post(new { kind = "activate", epoch = Buffer.Epoch });
                 HasActivated = true;
+                _browser?.Prepare();
             }
             return IsReady;
         }
@@ -271,11 +290,22 @@ internal sealed partial class VirtualEditorPane : UserControl
         return RequestAsync("focus", null, Buffer.Version, token);
     }
 
+    public bool FocusSurfaceAttached => IsReady && !_closed && !_failed && _surfaceLifetime.IsAttached &&
+        Visibility == Visibility.Visible && _view is { IsLoaded: true } view && ReferenceEquals(Content, view) &&
+        XamlRoot is not null && ReferenceEquals(view.XamlRoot, XamlRoot);
+
+    public async Task<bool> HasInitialTextFocusAsync()
+    {
+        if (!OwnsPanelShortcutFocus || _view?.CoreWebView2 is not { } core || !IsPage(core.Source)) return false;
+        // focus 응답은 명령 처리만 뜻한다. 고정된 진위식으로 로컬 편집기의 실제 입력 대상만 확인한다.
+        var result = await core.ExecuteScriptAsync(
+            "document.hasFocus() && document.visibilityState === 'visible' && document.activeElement?.tagName === 'TEXTAREA'");
+        return result == "true" && OwnsPanelShortcutFocus;
+    }
+
     private void FocusNativeEditor()
     {
-        if (!IsReady || _closed || _failed || !_surfaceLifetime.IsAttached || Visibility != Visibility.Visible ||
-            _view is not { IsLoaded: true } view || !ReferenceEquals(Content, view) ||
-            XamlRoot is null || !ReferenceEquals(view.XamlRoot, XamlRoot))
+        if (!FocusSurfaceAttached || _view is not { } view)
             throw new OperationCanceledException("The editor is no longer available for focus.");
         // DOM focus does not transfer the native keyboard focus from a WinUI Find field.
         if (!view.Focus(FocusState.Programmatic))
@@ -286,6 +316,7 @@ internal sealed partial class VirtualEditorPane : UserControl
     {
         if (!_surfaceLifetime.Fail()) return;
         IsReady = false;
+        ReleaseBrowser(false);
         _ready.TrySetException(new InvalidOperationException(reason));
         _loaded.TrySetException(new InvalidOperationException(reason));
         _requests.Fail(new InvalidOperationException(reason));
@@ -294,6 +325,13 @@ internal sealed partial class VirtualEditorPane : UserControl
     }
 
     public void MarkFailed(string reason) => Fail(reason);
+
+    private void ReleaseBrowser(bool successful)
+    {
+        var browser = _browser;
+        _browser = null;
+        browser?.Leave(successful);
+    }
 
     public void Close()
     {
@@ -309,6 +347,7 @@ internal sealed partial class VirtualEditorPane : UserControl
         Unloaded -= OnUnloaded;
         var view = _view;
         _view = null;
+        if (view is not null) view.Loaded -= OnViewLoaded;
         if (view?.CoreWebView2 is { } core)
         {
             core.WebResourceRequested -= OnResourceRequested;
@@ -322,6 +361,7 @@ internal sealed partial class VirtualEditorPane : UserControl
         Content = null;
         try { view?.Close(); }
         catch (Exception) { /* 종료 중 컨트롤 정리 실패가 셸을 막지 않게 한다. */ }
+        ReleaseBrowser(HasActivated && !_failed);
         _lifetime.Dispose();
     }
 }
