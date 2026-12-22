@@ -2,15 +2,15 @@
 
 ## 현재 상태
 
-- **공식 배포·지정 PC**에 [v0.442.14](https://github.com/zpstudios/kotu/releases/tag/v0.442.14) 제품 `d2af5afd1347c1770a1884d683a1197dc2121281`을 설치하고 실행했다. A447은 편집기 재열기와 창 복귀 후 본문 입력을 보완했다. 공식 build·release 각각 1,821시험, 공개 패키지·피드·설치 파일 1,188개와 도우미 두 경로를 대조했다. [검증 근거](history/evidence-index.md#a447-editor-return)를 따른다.
+- **공식 배포·지정 PC**에 [v0.442.15](https://github.com/zpstudios/kotu/releases/tag/v0.442.15) 제품 `eb9afda3d597d2e5b8249255535956d3a2859e40`을 설치하고 실행했다. A447에서 창 복귀 후 검색란의 첫 Backspace가 빠지는 문제를 수정했다. 공식 build·release 각각 1,831시험, 공개 패키지·피드·설치 파일 1,188개와 도우미 두 경로를 대조했다. [검증 근거](history/evidence-index.md#a447-search-return)를 따른다.
 - **설정과 검수 범위**를 구분한다. 정식 앱을 다시 실행해 하드웨어 화면을 확인했다. 종료 직후 설정 52개 중 업데이트 확인 시각만 바뀌었다. [A455](history/evidence-index.md#a455-folder-display)의 과거 OneDrive 부분 합계에서 개별 누락 항목은 알 수 없다. 이전 [A450 배율](history/evidence-index.md#a450-ui-scale)과 [A448 기하·패널](history/evidence-index.md#a448-folder-sizes) 관측을 A442 과거 원인 해결로 확대하지 않는다.
 - **보류 중인 계측** [A439 r23](history/evidence-index.md#a439-interaction-r23)은 수집 전 취소 오류로 중단했고 검수 앱과 설정을 복원했다. [r22 실측](features/shell/design-library-A427.md#a439-current-latency)의 긴 High 10건·손실 12,358·상충 125그룹과 스택 한계는 유지한다.
-- **보호 백업**으로 교체 전 v0.442.12 설치·설정 1,189파일을 `artifacts/a447-editor-return/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호 메타데이터 32개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
+- **보호 백업**으로 교체 전 v0.442.14 설치·설정 1,189파일을 `artifacts/a447-search-return/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호 메타데이터 34개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
 - **작업 환경**: `C:/Users/tsusa/github/kotu`의 master를 유지한다. 사용자 `.codex/`는 작업·검사 입력에서 제외하며 추적하지 않는다. 공식 앱 업데이트·재시작과 별도 검수 앱의 상시 승인은 [공식 절차](development/official-release-and-install.md), 문서 정리는 [완료·인계 절차](development/maintenance-notes.md#document-lifecycle)를 따른다.
 
 ## 열린 작업과 다음 시작점
 
-- **[A447 텍스트 열기](REQUIREMENTS.md#a447)**에서 [창 전환과 본문 입력](history/evidence-index.md#a447-editor-return)을 확인했다. [검색란](history/evidence-index.md#a447-search-return)의 끝·중간·선택 상태에서 창 복귀 후 첫 Backspace를 로컬 검수했다. 정확한 최초 입력 가능 시각은 미확인이다. 원본 없는 20초 제보의 원인·해결은 단정하지 않는다.
+- **[A447 텍스트 열기](REQUIREMENTS.md#a447)**에서 [창 전환 후 본문 입력](history/evidence-index.md#a447-editor-return)과 [검색란 복귀](history/evidence-index.md#a447-search-return)를 확인했다. 별도 Test에서 검색어 끝·중간·선택 영역에 첫 Backspace가 적용됐다. 복귀 90ms 이내 입력과 IME 조합 중 전환은 실측하지 않았다. 정확한 최초 입력 가능 시각과 원본 없는 20초 제보의 원인·해결은 단정하지 않는다.
 
 - **작업 보류**: 12월 13일 사용자가 원격 데스크톱 사용 중임을 알리고 [A439 조작 지연 조사](REQUIREMENTS.md#a439)를 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 12월 12일 재시도도 취소 오류로 끝나 Test 실행 전 정상 파일과 설정을 복원했다. 승인창 표시 여부와 취소 원인은 미확정이다. 근거는 `artifacts/a439-interaction-followup/r23/resume-2/outcome.json`이다. A450 배포·설치는 완료됐으며 실제 모니터 DPI 이동은 [미관측 검수](DEVICE-CHECKS.md#a450)로 남긴다.
 - **A441 공개 직후 재확인**: v0.442.1 공개 약 26초 뒤 격리 조회와 정상 재시작한 공식 앱의 조회·Updates 표시가 새 버전으로 일치했다. 당시 정상 종료의 기하 다섯 키 변경을 보존하고 현재 값을 설치 백업 기준으로 삼았다. 이후 공식 Setup 설치는 Updates 버튼의 다운로드·설치 검수와 구분한다. [근거·설정 차이](history/evidence-index.md#a441-update-check)를 따르며 과거 조회 차이의 [원인은 미확정](REQUIREMENTS.md#a441)이다. [A442 위치·DPI 차이](REQUIREMENTS.md#a442)의 최초 원인도 미해결이며 v0.442.1의 정상 저장·재시작 성공을 과거 인과 해결로 확대하지 않는다.

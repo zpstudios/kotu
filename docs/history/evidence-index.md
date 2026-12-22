@@ -24,6 +24,8 @@ v0.442.15의 `artifacts/a447-search-return/r01`은 1,830시험 통과 뒤에도 
 
 검색어 편집 중 본문 수정 표시가 없었다. Esc로 본문에 돌아가 Enter로 편집하고 Ctrl+Z로 원복해 수정 표시가 사라졌다(`t2-esc-0.jpg`·`t2-body-0.jpg`·`t2-undo-0.jpg`). 정상 종료 뒤 합성 파일과 정식 설정 52개가 그대로였고 Test 설정은 마지막 폴더만 달라져 28개 원문 바이트를 복원했다. 창 복귀 화면을 확인한 뒤 첫 키를 눌렀으며 90ms 안의 키 전달과 IME 조합 중 전환은 실측하지 않았다.
 
+[v0.442.15](https://github.com/zpstudios/kotu/releases/tag/v0.442.15) 제품 `eb9afda3d597d2e5b8249255535956d3a2859e40`의 [build](https://github.com/zpstudios/kotu/actions/runs/51067274364)와 [release](https://github.com/zpstudios/kotu/actions/runs/51067274635)에서 각각 8그룹 1,831시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 백업 재대조 뒤 공식 Setup을 적용했다. `installed-release-after-start.json`에서 새 프로세스와 패키지 1,188파일·451,472,281바이트, 도우미 두 경로, 설정 보존과 시작 오류 로그 부재를 확인했다. 정식 앱을 다시 실행해 하드웨어 화면을 확인했다. 종료 직후 설정 52개 중 업데이트 확인 시각만 바뀌었다.
+
 <a id="a447-editor-return"></a>
 ### A447 창 전환 뒤 편집기 키 입력
 
@@ -208,6 +210,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.14 교체 전 설치·설정 백업 | `artifacts/a447-search-return/pre-update-backup/`의 1,189파일·451,474,445바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.15.json`을 대조했다. |
 | v0.442.12 교체 전 설치·설정 백업 | `artifacts/a447-editor-return/pre-update-backup/`의 1,189파일·451,458,061바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.14.json`을 대조했다. |
 | v0.442.11 교체 전 설치·설정 백업 | `artifacts/a447-text-speed/pre-update-backup/`의 1,189파일·451,458,060바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.12.json`을 대조했다. |
 | v0.442.10 교체 전 설치·설정 백업 | `artifacts/a458-large-directory/pre-update-backup/`의 1,189파일·451,457,036바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.11.json`을 대조했다. |
