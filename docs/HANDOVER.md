@@ -2,7 +2,7 @@
 
 ## 현재 상태
 
-- **공식 배포·지정 PC** 상태를 구분한다. [v0.442.13](https://github.com/zpstudios/kotu/releases/tag/v0.442.13) 제품 `8b5dba9ae86019eb5777f44bb17f3361710ecbce`의 배포와 공개 파일 검증을 마쳤다. A447 재열기 지연과 첫 입력 초점을 보완했다. [검증 근거](history/evidence-index.md#a447-editor-start)를 따른다. 지정 PC에는 [v0.442.12](history/evidence-index.md#a447-text-speed)가 실행 중이다. 데스크톱 접근 오류로 정식 앱과 검수 앱을 종료하지 않았다.
+- **공식 배포·지정 PC** 상태를 구분한다. [v0.442.13](https://github.com/zpstudios/kotu/releases/tag/v0.442.13) 제품 `8b5dba9ae86019eb5777f44bb17f3361710ecbce`의 배포와 공개 파일 검증을 마쳤다. A447 재열기 지연과 첫 입력 초점을 보완했다. [검증 근거](history/evidence-index.md#a447-editor-start)를 따른다. 지정 PC에는 [v0.442.12](history/evidence-index.md#a447-text-speed)가 실행 중이다. 화면 연결 뒤 검수 앱을 정상 종료하고 설정을 원문으로 복원했다.
 - **설정과 검수 범위**를 구분한다. [선택한 네 작업](history/requirements-completed-index.md#a457)을 순서대로 수행했다. [정식 화면 검수](history/evidence-index.md#a455-a456-official) 후 마지막 폴더를 복원하고 재시작했다. 설정 52개 중 업데이트 확인 시각만 달라졌다. [A455](history/evidence-index.md#a455-folder-display)의 과거 OneDrive 부분 합계에서 개별 누락 항목은 알 수 없다. 이전 [A450 배율](history/evidence-index.md#a450-ui-scale)과 [A448 기하·패널](history/evidence-index.md#a448-folder-sizes) 관측을 A442 과거 원인 해결로 확대하지 않는다.
 - **보류 중인 계측** [A439 r23](history/evidence-index.md#a439-interaction-r23)은 수집 전 취소 오류로 중단했고 검수 앱과 설정을 복원했다. [r22 실측](features/shell/design-library-A427.md#a439-current-latency)의 긴 High 10건·손실 12,358·상충 125그룹과 스택 한계는 유지한다.
 - **보호 백업**으로 교체 전 v0.442.11 설치·설정 1,189파일을 `artifacts/a447-text-speed/pre-update-backup/`에 보존했다. 원본 전후·사본 해시와 설치 직전 재대조를 통과했다. 이전 보호 메타데이터 30개를 대조했다. [구성·보호 자료 위치](history/evidence-index.md#protected-material)를 따른다.
@@ -10,7 +10,7 @@
 
 ## 열린 작업과 다음 시작점
 
-- **선택한 후속 작업**은 [A447 텍스트 열기](REQUIREMENTS.md#a447)다. 화면 연결 뒤 두 앱과 설정 변경을 재확인한다. `artifacts/a447-editor-start/`의 ui02 검수 앱을 정상 종료하고 s0 원문과 대조해 검수 변경만 복원한다. 최종 Test에서 실제 창 재활성화와 합성 문서 클릭 전 첫 키를 확인한다. 정식 앱의 사용자 작업을 확인하고 정상 종료한 뒤 백업·공식 Setup 설치·실행 대조를 마친다. 원본 없는 20초 제보의 원인·해결로 단정하지 않는다.
+- **선택한 후속 작업**은 [A447 텍스트 열기](REQUIREMENTS.md#a447)다. [창 복귀 후 첫 키](history/evidence-index.md#a447-editor-return) 수리와 본문 검증을 마쳤다. 정식 앱의 사용자 작업을 확인하고 정상 종료한 뒤 백업·공식 Setup 설치·실행 대조를 마친다. 원본 없는 20초 제보의 원인·해결로 단정하지 않는다.
 
 - **작업 보류**: 12월 13일 사용자가 원격 데스크톱 사용 중임을 알리고 [A439 조작 지연 조사](REQUIREMENTS.md#a439)를 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 12월 12일 재시도도 취소 오류로 끝나 Test 실행 전 정상 파일과 설정을 복원했다. 승인창 표시 여부와 취소 원인은 미확정이다. 근거는 `artifacts/a439-interaction-followup/r23/resume-2/outcome.json`이다. A450 배포·설치는 완료됐으며 실제 모니터 DPI 이동은 [미관측 검수](DEVICE-CHECKS.md#a450)로 남긴다.
 - **A441 공개 직후 재확인**: v0.442.1 공개 약 26초 뒤 격리 조회와 정상 재시작한 공식 앱의 조회·Updates 표시가 새 버전으로 일치했다. 당시 정상 종료의 기하 다섯 키 변경을 보존하고 현재 값을 설치 백업 기준으로 삼았다. 이후 공식 Setup 설치는 Updates 버튼의 다운로드·설치 검수와 구분한다. [근거·설정 차이](history/evidence-index.md#a441-update-check)를 따르며 과거 조회 차이의 [원인은 미확정](REQUIREMENTS.md#a441)이다. [A442 위치·DPI 차이](REQUIREMENTS.md#a442)의 최초 원인도 미해결이며 v0.442.1의 정상 저장·재시작 성공을 과거 인과 해결로 확대하지 않는다.

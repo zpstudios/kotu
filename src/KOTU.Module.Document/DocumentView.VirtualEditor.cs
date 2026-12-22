@@ -94,6 +94,11 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             };
             pane.Shortcut += key => { if (ReferenceEquals(pane, _virtualEditor)) OnVirtualShortcut(key); };
             pane.FocusSurfaceLoaded += () => { if (ReferenceEquals(pane, _virtualEditor)) CompleteReadyFocus(); };
+            pane.FocusSurfaceLost += () =>
+            {
+                if (ReferenceEquals(pane, _virtualEditor) && _returnFocus is { } request)
+                    _ = CheckReturnFocusAsync(pane, request, delayed: false);
+            };
             pane.ActionFailed += reason => { if (ReferenceEquals(pane, _virtualEditor)) _ = ShowMessageAsync("Could not edit text", reason); };
             pane.Failed += reason =>
             {
@@ -172,8 +177,9 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     private void OnVirtualShortcut(string key)
     {
-        CancelReadyFocus();
+        // 실제 Esc 입력 없이도 창이 초점을 잃으면 이 알림이 오므로 초점 복구를 취소하지 않는다.
         if (key == "escape-released") { TryTextSearchCommand(TextSearchCommand.EscapeReleased); return; }
+        CancelReadyFocus();
         if (_virtualEditor is not { IsReady: true, IsFailed: false } pane || pane.Buffer.IsComposing ||
             !IsActiveEditorAvailable || _contentReleased || !IsLoaded || XamlRoot is null || !pane.IsLoaded) return;
         if (key == "body-interaction") { _searchInteractionActive = _searchFlyoutDismissed = false; return; }
@@ -238,8 +244,9 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     private void CompleteReadyFocus()
     {
-        if (_readyFocus is not { } request || !IsLoaded || _contentReleased || _viewMode) return;
+        if (!IsLoaded || _contentReleased) return;
         ObserveReadyFocus();
+        if (_readyFocus is not { } request || _viewMode || _returnFocus is not null) return;
         if (!IsActiveEditorAvailable || !ReferenceEquals(request, _readyFocus)) return;
         var focused = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
         if (!CanGiveReadyFocus(focused)) { CancelReadyFocus(); return; }
@@ -260,6 +267,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         var pane = _virtualEditor;
         var viewing = !_viewMode;
         _viewTransitionInProgress = true;
+        EndReturnFocus();
         UpdateEditorActions();
         UpdateSearchAvailability();
         try
@@ -430,6 +438,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         if (!keepReadyFocus) CancelReadyFocus();
         _nativeInitialTextDeferredFor = null;
         if (_virtualEditor is not { } pane) return;
+        StopEditorActivation();
         _searchSelectionRequests.Cancel();
         UnsubscribeVirtualAppearance();
         _virtualVisualQueued = false;
@@ -468,6 +477,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         attempt.Started = true;
         _closeAttempt = attempt;
         _virtualCloseInProgress = true;
+        EndReturnFocus();
         var accepted = false;
         try
         {

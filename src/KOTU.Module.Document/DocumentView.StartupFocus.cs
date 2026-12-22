@@ -26,18 +26,25 @@ public sealed partial class DocumentView
 
     private void ObserveReadyFocus()
     {
-        if (_readyFocusScope is not null || _readyFocus is null || XamlRoot is not { Content: { } scope } root) return;
-        _readyFocusScope = scope;
-        // 관찰만 한다. 입력 자체를 소비하거나 나중에 재생하지 않는다.
-        scope.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnStartupPointer), true);
-        scope.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnStartupKey), true);
+        if (XamlRoot is not { Content: { } scope } root) return;
+        if (_readyFocusScope is null && (_readyFocus is not null || _returnFocus is not null))
+        {
+            _readyFocusScope = scope;
+            // 관찰만 한다. 입력 자체를 소비하거나 나중에 재생하지 않는다.
+            scope.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnStartupPointer), true);
+            scope.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnStartupKey), true);
+        }
         try
         {
-            if (root.ContentIslandEnvironment is not { } environment) return;
-            _activation = InputActivationListener.GetForWindowId(environment.AppWindowId);
-            if (_activation is null) return;
-            _activation.InputActivationChanged += OnStartupActivation;
-            _readyFocus.SetActive(_activation.State != InputActivationState.Deactivated);
+            if (_activation is null)
+            {
+                if (_readyFocus is null && _virtualEditor is not { IsReady: true, HasActivated: true }) return;
+                if (root.ContentIslandEnvironment is not { } environment) return;
+                _activation = InputActivationListener.GetForWindowId(environment.AppWindowId);
+                if (_activation is null) return;
+                _activation.InputActivationChanged += OnStartupActivation;
+            }
+            _readyFocus?.SetActive(_activation.State != InputActivationState.Deactivated);
         }
         catch (Exception) { /* 창 활성화 관찰을 지원하지 않는 호스트는 준비 시점만 사용한다. */ }
     }
@@ -47,10 +54,12 @@ public sealed partial class DocumentView
 
     private void OnStartupActivation(InputActivationListener sender, InputActivationListenerActivationChangedEventArgs args)
     {
-        if (!ReferenceEquals(sender, _activation) || _readyFocus is not { } request) return;
+        if (!ReferenceEquals(sender, _activation)) return;
+        EndReturnFocus();
         var active = sender.State == InputActivationState.Activated;
-        request.SetActive(active);
-        if (active) QueueReadyFocus(request);
+        _readyFocus?.SetActive(active);
+        if (!active || TryBeginReturnFocus()) return;
+        if (_readyFocus is { } request) QueueReadyFocus(request);
     }
 
     private void QueueReadyFocus(EditorStartupFocus request) =>
@@ -90,12 +99,23 @@ public sealed partial class DocumentView
         _readyFocus?.Cancel();
         _readyFocus = null;
         _readyFocusFromNewFileButton = false;
+        EndReturnFocus();
+        if (_virtualEditor is not { IsReady: true }) StopEditorActivation();
+    }
+
+    private void RemoveFocusInputHandlers()
+    {
         if (_readyFocusScope is { } scope)
         {
             _readyFocusScope = null;
             scope.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnStartupPointer));
             scope.RemoveHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnStartupKey));
         }
+    }
+
+    private void StopEditorActivation()
+    {
+        EndReturnFocus();
         if (_activation is not { } activation) return;
         _activation = null;
         try { activation.InputActivationChanged -= OnStartupActivation; }

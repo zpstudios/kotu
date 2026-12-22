@@ -13,6 +13,17 @@
 
 정상 종료 뒤 `final-KOTU-before.json`과 `final-KOTU-after.json`을 대조했다. 시험 경로로 바뀐 마지막 폴더만 복원하고 업데이트 확인 시각은 유지했다. 재시작한 Hardware 화면과 `final-after-restart.json`에서 검수 전 대비 52키 중 확인 시각만 바뀌고 창 기하와 나머지 설정은 유지됐다. 시작 오류 로그는 없었다. 검수판 28키의 원문 해시도 일치했다.
 
+<a id="a447-editor-return"></a>
+### A447 창 전환 뒤 편집기 키 입력
+
+화면 연결 뒤 `artifacts/a447-editor-start/`의 ui02 검수 앱을 정상 종료했다. v0.442.13 최종 Test에서 한글 3만 줄은 클릭 전 첫 Enter로 맨 앞에 CRLF 한 개가 추가됐다. 저장 후 실행 취소와 재저장으로 최초 해시를 회복했다(`korean-saved.json`·`korean-undone.json`). 영문 3만 줄은 정식 하드웨어 창으로 전환했다 돌아오니 Enter 두 번이 본문에 반영되지 않았다. 본문을 클릭하면 입력됐고 다시 창을 바꾸면 같은 문제가 재현됐다. `entered-windows`·`second-windows`·`entered-after-click-windows`·`second-return-enter` 화면을 구분한다. 사용자 문서는 열지 않았다.
+
+별도 계측판의 `windows-30428.txt`와 `events-30428.txt`에서 창이 활성화되고 WinUI는 실제 편집기 WebView2를 가리켜도 내부 TEXTAREA의 document.hasFocus()는 거짓이었다. `events-29304.txt`는 재열기용 빈 컨트롤을 뺀 대조군으로 같은 증상을 보였다. `events-3660.txt`에서 동일 WebView에 다시 초점을 요청하면 첫 활성화 때는 회복했으나 창 복귀 때는 실패했다. 문서 영역을 거쳐 같은 편집기로 즉시 돌린 뒤 내부 초점과 클릭 전 Enter를 확인했다. 각 시험 종료 때 검수 설정의 마지막 폴더만 바뀌었고 원문을 복원했다.
+
+후속 v0.442.14의 `artifacts/a447-editor-return/r02`에서 8그룹 1,821시험, Test와 Standalone 검증을 통과했다. 활성화 시 해당 편집기에 한정해 초점 상실 이벤트와 60ms 단발 확인 중 한 번만 검사한다. 창 이탈 때도 오는 Esc 해제 알림은 복귀를 취소하지 않는다. 최종 Test에서 영문은 실제 창 전환 후, 한글은 파일을 연 뒤 본문을 클릭하지 않고 첫 Enter를 전달했다. 각 파일의 저장 결과는 원문에 CRLF 한 개만 추가됐다. 두 경우 모두 다시 창을 전환한 뒤 첫 Ctrl+Z와 저장으로 원래 해시를 회복했다(`windows-saved.json`·`windows-undone.json`·`korean-saved.json`·`korean-undone.json`). 본문 클릭 이력이 있는 영문도 전환 후 Enter가 반영됐다. 첫 키를 누를 수 있는 정확한 시각이나 한글 IME 조합은 측정하지 않았다.
+
+검색란에 입력한 `xyz7`은 창 전환 후 Backspace에 변하지 않았고 본문도 변경되지 않았다. 다시 클릭하니 검색어 끝 글자가 지워졌다. 이전 v0.442.13 계측판에서도 같은 현상이 있었다(`old-find-backspace-0.jpg`와 `find-backspace-0.jpg`, 이전 경로의 `events-6996.txt`). 이 관측은 본문 재연결과 구분한다. 창 전환 방식에 따른 차이와 일반 검색란에서의 원인은 미확인이다. 검수 설정 28개는 원문 복원 후 해시가 일치했고 정식 설정 52개는 유지됐다.
+
 <a id="a447-editor-start"></a>
 ### A447 편집기 초기화와 첫 입력 초점
 
@@ -24,9 +35,9 @@
 
 `after6`에서 창이 비활성으로 보고될 때 첫 초점 요청이 생략됐고 `after9`의 빈 문서 시작 버튼도 예외 처리가 필요했다. `after10`은 최종 초점이 맞아도 첫 관측에서 두 건이 늦어서 편집 허용 전 초점 요청으로 순서를 조정했다. 최종 `ui13`의 `after12/render.json`에서 새 문서·화면 연결 전 열기·창 재활성화를 시도한 조건 등을 검사했다. `activate` 두 건에서 활성화 관찰값은 `Deactivated`였으므로 실제 창 재활성화 성공은 확인하지 못했다. 본문 10건 모두 첫 관측과 후속 확인에서 WinUI WebView2와 내부 입력란의 초점이 일치했다. 다른 입력란·버튼으로 옮긴 8건은 모두 유지됐다.
 
-`r02`에서 로컬 8그룹 1,812시험 및 Test·Standalone 검증을 통과했다. 계측은 별도 빌드에 한정했다. 첫 표시 줄은 편집기 활성화 뒤 줄 렌더링을 확인한 다음 애니메이션 프레임을 기준으로 한다. 데스크톱 접근 오류(활성화 0x80070005, 캡처 0x80070057)로 실제 키 입력과 화면 확인은 남았다. 다른 문서의 첫 실행과 원본 없는 20초 제보에는 이 수치를 적용하지 않는다.
+`r02`에서 로컬 8그룹 1,812시험 및 Test·Standalone 검증을 통과했다. 계측은 별도 빌드에 한정했다. 첫 표시 줄은 편집기 활성화 뒤 줄 렌더링을 확인한 다음 애니메이션 프레임을 기준으로 한다. 데스크톱 접근 오류(활성화 0x80070005, 캡처 0x80070057)로 보류했던 실제 키 입력은 [화면 연결 후 검수](#a447-editor-return)에서 다룬다. 다른 문서의 첫 실행과 원본 없는 20초 제보에는 이 수치를 적용하지 않는다.
 
-[v0.442.13](https://github.com/zpstudios/kotu/releases/tag/v0.442.13) 제품 `8b5dba9ae86019eb5777f44bb17f3361710ecbce`의 [build](https://github.com/zpstudios/kotu/actions/runs/51003951380)와 [release](https://github.com/zpstudios/kotu/actions/runs/51003951545)에서 각각 8그룹 1,812시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 지정 PC의 정식 v0.442.12와 합성 문서를 연 ui02 검수 앱은 계속 실행 중이다. 정식 설정 52개는 작업 전과 동일했다. 검수 설정은 시험 폴더로 바뀐 마지막 위치 한 개만 달랐으며 원문은 `s0-KOTU.Test-before.json`에 보존했다.
+[v0.442.13](https://github.com/zpstudios/kotu/releases/tag/v0.442.13) 제품 `8b5dba9ae86019eb5777f44bb17f3361710ecbce`의 [build](https://github.com/zpstudios/kotu/actions/runs/51003951380)와 [release](https://github.com/zpstudios/kotu/actions/runs/51003951545)에서 각각 8그룹 1,812시험을 통과했다. `official-ci.json`과 `official-release/verification.json`으로 태그·본문·자산 8개 목록, Setup·Full·Delta·피드 3개 해시를 확인했다. 당시 지정 PC의 정식 v0.442.12와 합성 문서를 연 ui02 검수 앱은 실행 중이었다. 정식 설정 52개는 작업 전과 동일했다. 검수 설정은 시험 폴더로 바뀐 마지막 위치 한 개만 달랐으며 원문은 `s0-KOTU.Test-before.json`에 보존했다.
 
 <a id="a447-text-speed"></a>
 ### A447 한글과 Windows 개행이 있는 일반 텍스트

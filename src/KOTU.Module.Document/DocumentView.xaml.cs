@@ -378,6 +378,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         Unloaded += (_, _) =>
         {
             CancelReadyFocus();
+            StopEditorActivation();
             EditorDecorDiagnostics.Changed -= ApplyEditorDecorDiagnostics;
             UnsubscribeVirtualAppearance();
             SuspendTextSearch();
@@ -2967,6 +2968,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var saveGeneration = _openSeq;
         EditorSnapshot? browserSnapshot = null;
         _virtualSaveBarrierInProgress = true;
+        EndReturnFocus();
         try
         {
             browserSnapshot = await CaptureVirtualSnapshotAsync(freeze: false);

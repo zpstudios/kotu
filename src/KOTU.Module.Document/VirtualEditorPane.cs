@@ -39,6 +39,7 @@ internal sealed partial class VirtualEditorPane : UserControl
     public event Action<string>? Failed;
     public event Action<string>? ActionFailed;
     public event Action? FocusSurfaceLoaded;
+    public event Action? FocusSurfaceLost;
 
     public VirtualEditorPane(string text)
     {
@@ -62,6 +63,7 @@ internal sealed partial class VirtualEditorPane : UserControl
     {
         if (FocusSurfaceAttached) FocusSurfaceLoaded?.Invoke();
     }
+    private void OnViewLostFocus(object sender, RoutedEventArgs args) => FocusSurfaceLost?.Invoke();
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _surfaceLifetime.Detach();
@@ -94,6 +96,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             _view = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent,
                 Tag = KOTU.Input.HotkeySupport.VirtualTextInputTag };
             _view.Loaded += OnViewLoaded;
+            _view.LostFocus += OnViewLostFocus;
             Content = _view;
             await _view.EnsureCoreWebView2Async();
             if (_closed || _view?.CoreWebView2 is not { } core) return false;
@@ -283,10 +286,11 @@ internal sealed partial class VirtualEditorPane : UserControl
         RequestAsync("replace", new { edits = edits.Select(e => new { offset = e.Offset, length = e.Length, text = e.Text }).ToArray(),
             selectionEnd, expectedSelection = expectedSelection is { } selection ? new { anchor = selection.Anchor, position = selection.Position } : null }, version, token);
     public Task<EditorSnapshot?> OptionsAsync(object options, CancellationToken token = default) => RequestAsync("options", options, Buffer.Version, token);
-    public Task<EditorSnapshot?> FocusEditorAsync(CancellationToken token = default)
+    public Task<EditorSnapshot?> FocusEditorAsync(CancellationToken token = default, Func<bool>? stillCurrent = null)
     {
         token.ThrowIfCancellationRequested();
         FocusNativeEditor();
+        if (stillCurrent is not null && !stillCurrent()) throw new OperationCanceledException();
         return RequestAsync("focus", null, Buffer.Version, token);
     }
 
@@ -301,6 +305,22 @@ internal sealed partial class VirtualEditorPane : UserControl
         var result = await core.ExecuteScriptAsync(
             "document.hasFocus() && document.visibilityState === 'visible' && document.activeElement?.tagName === 'TEXTAREA'");
         return result == "true" && OwnsPanelShortcutFocus;
+    }
+
+    public async Task<EditorFocusTarget> ReadReturnFocusAsync()
+    {
+        if (!OwnsPanelShortcutFocus || _view?.CoreWebView2 is not { } core ||
+            core.Source != Origin + "/index.html#" + Buffer.Epoch) return EditorFocusTarget.Other;
+        // 로컬 편집기 페이지의 대상 종류만 읽는다. 본문·선택을 읽거나 DOM을 변경하지 않는다.
+        var result = await core.ExecuteScriptAsync(
+            "document.visibilityState !== 'visible' ? 0 : document.activeElement === document.body ? 1 : " +
+            "!document.hasFocus() && document.activeElement?.tagName === 'TEXTAREA' ? 2 : 0");
+        return result switch
+        {
+            "1" => EditorFocusTarget.Body,
+            "2" => EditorFocusTarget.DisconnectedTextArea,
+            _ => EditorFocusTarget.Other
+        };
     }
 
     private void FocusNativeEditor()
@@ -347,7 +367,11 @@ internal sealed partial class VirtualEditorPane : UserControl
         Unloaded -= OnUnloaded;
         var view = _view;
         _view = null;
-        if (view is not null) view.Loaded -= OnViewLoaded;
+        if (view is not null)
+        {
+            view.Loaded -= OnViewLoaded;
+            view.LostFocus -= OnViewLostFocus;
+        }
         if (view?.CoreWebView2 is { } core)
         {
             core.WebResourceRequested -= OnResourceRequested;
