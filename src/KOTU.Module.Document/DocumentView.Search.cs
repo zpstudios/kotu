@@ -64,6 +64,11 @@ public sealed partial class DocumentView
         PageInfoText.MaxWidth = 110;
         PageInfoText.TextTrimming = TextTrimming.CharacterEllipsis;
         FindBox.GotFocus += (_, _) => ObserveReadyFocus();
+        FindBox.GotFocus += (_, _) => _findReturn?.ObserveGotFocus();
+        FindBox.LostFocus += (_, _) =>
+        {
+            if (_findReturn is { CanCheckOnLoss: true } request) RestoreFindFocus(request);
+        };
         FindBox.TextChanging += (_, _) =>
         {
             if (_findReturn is not null) EndReturnFocus();

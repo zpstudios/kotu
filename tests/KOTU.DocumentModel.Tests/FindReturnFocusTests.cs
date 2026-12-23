@@ -33,6 +33,50 @@ public sealed class FindReturnFocusTests
     }
 
     [Fact]
+    public void OnlyGotFocusAfterActivationArmsAnImmediateCheckOnLoss()
+    {
+        var request = new FindReturnFocus(7, 4, 0);
+        request.ObserveGotFocus();
+        Assert.False(request.CanCheckOnLoss);
+        Assert.True(request.TryQueue(true, 7, 4, 0));
+        Assert.False(request.CanCheckOnLoss);
+        request.ObserveGotFocus();
+        Assert.True(request.CanCheckOnLoss);
+        Assert.True(request.TryBeginRestore(stillEligible: true));
+        // The relay's own focus events and the late timer cannot start a second relay.
+        Assert.False(request.CanCheckOnLoss);
+        request.ObserveGotFocus();
+        Assert.False(request.CanCheckOnLoss);
+        Assert.False(request.TryBeginRestore(stillEligible: true));
+    }
+
+    [Fact]
+    public void IneligibleFocusLossAlsoCancelsTheDelayedCheck()
+    {
+        var request = new FindReturnFocus(7, 1, 2);
+        Assert.True(request.TryQueue(true, 7, 1, 2));
+        request.ObserveGotFocus();
+        Assert.True(request.CanCheckOnLoss);
+        Assert.False(request.TryBeginRestore(stillEligible: false));
+        Assert.False(request.CanCheckOnLoss);
+        Assert.False(request.TryBeginRestore(stillEligible: true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingFocusLossLeavesTheTimerAsTheOnlyCheck(bool gotFocus)
+    {
+        var request = new FindReturnFocus(7, 1, 2);
+        Assert.True(request.TryQueue(true, 7, 1, 2));
+        if (gotFocus) request.ObserveGotFocus();
+        Assert.True(request.TryBeginRestore(stillEligible: true));
+        request.ObserveGotFocus();
+        Assert.False(request.CanCheckOnLoss);
+        Assert.False(request.TryBeginRestore(stillEligible: true));
+    }
+
+    [Fact]
     public void LosingEligibilityDuringActivationCannotTriggerALateRestore()
     {
         var request = new FindReturnFocus(7, 4, 0);

@@ -18,9 +18,15 @@
 
 2026년 12월 22일 사용자가 “1번부터 마무리하고 2번까지 진행해 줘. 최대한 알아서 할 수 있는 선까지 진행하도록.”으로 편집기 후속 검증과 [All Readable 전환 조사](#a380-switch-probe)를 차례로 선택했다. [v0.442.15 검색란 수리](#a447-search-return) 뒤 별도 Test에 이벤트 시각과 종류만 남기는 관찰 코드를 더했다. `artifacts/a447-input-probe/`의 `add-observers.ps1`과 `trace-25196.txt`·`startup-observation.json`을 따른다.
 
-합성 한글 3만 줄을 인수로 숨김 실행한 1회에서 Main 기준 파일 열기 진입은 600ms, 본문 표시 전환 호출은 2,402ms, 호스트 Rendering 콜백은 2,421ms였다. 읽기 작업 요청부터 UI 재개까지 80ms, WebView2 초기화 969ms, 본문 전송 후 검증까지 261ms였다. 2,440ms의 내부 입력란은 표시 상태였지만 문서 초점은 확인되지 않았고 2,442ms에 WebView 초점 이벤트가 왔다. 화면 캡처와 새 창 조회 후 활성화는 각각 0x80070057·0x80070005로 실패했다. 이 관찰은 첫 픽셀이나 실제 키 수신 시각, 20초 제보의 원인을 확정하지 않는다. 연결 중단 당시 Test PID 25196은 합성 문서를 연 채였다. 검수를 마치고 정상 종료 후 같은 폴더의 `restore-review.ps1`은 `p01/swap.json`과 `p01/prior/`의 검수판 DLL 3개, `ko1-KOTU.Test-before.json`의 설정 원문으로 복원한다. 다른 프로세스나 설정 변경이 있으면 복원 전 중단한다.
+합성 한글 3만 줄을 인수로 숨김 실행한 1회에서 Main 기준 파일 열기 진입은 600ms, 본문 표시 전환 호출은 2,402ms, 호스트 Rendering 콜백은 2,421ms였다. 읽기 작업 요청부터 UI 재개까지 80ms, WebView2 초기화 969ms, 본문 전송 후 검증까지 261ms였다. 2,440ms의 내부 입력란은 표시 상태였지만 문서 초점은 확인되지 않았고 2,442ms에 WebView 초점 이벤트가 왔다. 화면 캡처와 새 창 조회 후 활성화는 각각 0x80070057·0x80070005로 실패했다. 이 관찰은 첫 픽셀이나 실제 키 수신 시각, 20초 제보의 원인을 확정하지 않는다. 연결 중단 당시 Test PID 25196은 합성 문서를 열고 있었다.
+
+12월 23일 사용자 잠금 해제 후 같은 창에서 본문 클릭 전 Enter와 실행 취소를 확인했다(`ko-enter-0.jpg`·`ko-undo-0.jpg`). 비활성 검수 창의 검색란으로 돌아오면서 바로 Backspace를 보낸 두 번 모두 검색어가 유지됐다(`ko-first-back-0.jpg`·`ko-first-back2-0.jpg`). 첫 시도의 뒤이은 두 번째 입력은 78을 7로 바꿨다. 두 복귀 시각 기준으로 검색란이 25~30ms 뒤 초점을 얻고 38~39ms 뒤 다시 잃었다. 복구 호출은 각각 약 110ms와 81ms에 끝났고, 검색란이 다시 초점을 얻은 시점은 약 121ms와 92ms였다. 누락 때 검색란의 키 미리보기 기록은 없었고 OS 전달 시각은 알 수 없다. `restore-after-unlock.ps1`으로 정상 종료 뒤 검수 DLL 3개와 설정 28키 원문을 복원했다.
 
 `model-test.ps1`·`model-results.json`에서 한글·영문 CRLF와 영문 LF 문서 처음·중간·끝에 조합·삭제를 모사한 변경 54건을 적용했다. 매번 스냅샷과 줄 수를 검증하고 원문으로 돌아왔다. 검색란 위치·선택·복구 조건 48조합과 이전 활성화 요청 무효화를 확인했다. 실제 Windows IME 조합과 구분한다. 관찰 코드 없는 별도 사본에서 DocumentModel 280개·Core 958개 시험이 통과했다(`p02/test-results/`).
+
+수정 후보의 계측판 `p03`은 복귀 후 검색란이 초점을 얻었다가 다시 잃은 때 한 번만 입력 연결을 복구한다. 기존 지연 확인은 그 순서가 없을 때 사용한다. `trace-20076.txt`에서 활성화 후 약 58ms와 37ms에 창과 검색란이 모두 Backspace를 받았다. 검색어 78이 7로 바뀌고 역방향으로 선택한 79가 한 번에 지워졌다(`early-now-0.jpg`·`early-sel-0.jpg`·`early-selection-now-0.jpg`). 두 번 모두 지연 확인에서 추가 복구는 없었다. 같은 합성 한글 3만 줄의 표시 전환 호출은 3,512ms, 호스트 Rendering은 3,559ms, 내부 입력란의 표시와 초점은 3,583ms에 관측됐다.
+
+정상 종료 후 계측 DLL 네 개와 설정을 원문과 대조·복원했다. 계측 없는 v0.442.16 후보의 기본 설정에서 한글 문서 클릭 전 Enter와 실행 취소를 확인했다(`plain-enter-0.jpg`·`plain-undo-0.jpg`). 복귀와 함께 첫 Backspace를 보냈을 때 78의 끝에서는 7, 중간에서는 8만 남았고 본문에 변경 표식은 생기지 않았다(`plain-now-0.jpg`·`plain-middle-0.jpg`·`plain-middle-now-0.jpg`). 설정은 마지막 폴더만 바뀌어 종료 후 복원했다. `local-build-verification.json`에서 로컬 8그룹 1,835시험과 Test·Standalone을 확인했다. 로컬 네이티브 녹화 구성은 기존 참조를 사용했다. 실제 한글 조합 중 전환은 관측하지 못했다.
 
 <a id="a380-switch-probe"></a>
 ### A380 All Readable 전환 조사
@@ -30,6 +36,8 @@
 화면 연결 없이 `Probe.csproj`·`Program.cs`에서 관찰 코드를 넣지 않은 v0.442.15 검수판 Core·Archive와 실제 libVLC·7z를 사용했다. 제품의 ChildContentHost·ContentContractSession과 자식 대역을 연결했다. `b01/round01.log`에서 내장 MP3를 무음 출력으로 10회 재생하고 진행과 일시정지를 확인했다. 매번 플레이어 중지·해제와 잘못된 ZIP 목록 읽기 구간이 겹쳤다. 10회 모두 정상적으로 실패를 처리하고 현재 자식의 실패 5회는 전달, 교체 전 자식의 뒤늦은 실패 5회는 차단했다. 정상 ZIP 대조 11회도 통과했다. 실제 WinUI·F11 목록·다중 창·VU 미터·장치 출력을 포함하지 않아 과거 종료의 해결 증거로 삼지 않는다.
 
 중첩 열기 요청은 `reentry/prepare.ps1`로 현행 AllReadableView의 TryOpenFile·ShowChild·DetachChild·ReleaseContent와 MainWindow의 ConfirmDiscardAsync·OpenFile 중 해당 분기를 추출해 대조했다. `reentry/r01/result.log`의 6조건은 실제 ChildContentHost와 시각 요소 대역, 한 번만 다른 파일을 여는 합성 트레이 알림을 사용했다. 직접 호출에서 이전 자식 해제 중 중첩되면 중복 부착 예외가 났고, 정리 후에도 새 ZIP 대역의 해제 횟수는 0이었다. 새 자식 부착 중 중첩되면 세션과 화면·하단 바가 달랐다. 셸 경유 두 조건에서는 닫기 확인이 끝난 뒤에도 열기 범위가 끝날 때까지 중첩 요청을 막았다. 중첩 없는 대조군은 모두 일치했다. 실제 트레이 갱신에서 파일을 다시 여는 경로는 확인하지 못했으므로 직접 호출 결과를 F11 종료 원인으로 단정하지 않는다.
+
+12월 23일 v0.442.15 검수판의 두 창에서 All Readable을 확인했다. PNG를 연 창에서 합성 무음 MP3를 재생하고 버튼과 Space로 각각 일시정지한 뒤 F11을 눌렀다. 이 버전은 폴더 트리가 보여 하단 Open file로 손상 ZIP을 골랐다. 두 번 모두 오류 표시 후 두 창이 유지됐고 첫 실패 뒤 같은 창에서 PNG를 다시 열었다(`sw-two-0.jpg`·`sw-pause-f11-0.jpg`·`sw-bad-0.jpg`·`sw-recovered-0.jpg`·`sw2-bad-0.jpg`). `transition-30892.log`에서 archive OpenFailed 2건과 종료 시 Unloaded 2건을 확인했다. 시험 중 새 KOTU Application Error 1000은 없었다. 검수 설정은 마지막 폴더만 바뀌어 원문을 복원했다. 과거 F11 목록에서 파일을 고른 경로와 차이가 있어 당시 종료 원인은 열어 둔다.
 
 <a id="a447-search-return"></a>
 ### A447 창 복귀 후 텍스트 편집기 검색란

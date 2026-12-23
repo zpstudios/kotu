@@ -40,7 +40,7 @@
 | A400·A410 이미지 복사 | 이미지 복사 경로·메뉴 구현, A398 정상 앱의 PNG/DIBV5/DIB 일부 복사 관측. | 대상 앱별 실제 붙여넣기와 clipboard 소유권·실패 복구는 해당 대상이 있을 때 검증. | [이미지 복사](features/image/image-copy-A400-A410.md), [과거 L229](history/device-checks-index.md#l229) |
 | A385·A416·A417 탐색 | 썸네일 품질·선택/체크·상위 탐색·패널·트리 후속 구현/배포. | 좁은 영역·텍스트 확대·다른 DPI/모니터·테마·빠른 가상화 재사용/클라우드 조합의 옛 미확인 중 현재 기능 정본이 이미 다룬 범위를 먼저 대조. | [A385](features/explorer/thumbnail-quality-A385.md), [A417](features/explorer/explorer-refresh-A417.md) |
 | A347 순서 | A346에서 좌 리스트/중앙 순서를 같은 목록으로 통합. | 현재 버전에서 어긋남이 재현되면 폴더·정렬·필터·화면을 특정하여 새 문제로 등록. 재현 없음을 통과 전수검사로 바꾸지 않음. 재현 자료가 없다는 사실을 모든 세션의 반복 질문으로 만들지 않는다. | [A347](history/requirements-completed-index.md#a347) · [반복 질문 방지 조건](https://github.com/zpstudios/kotu/blob/8d93960dcc27a352188b55cfcb4d3b415f2cff13/docs/REQUIREMENTS.md#L120) |
-| A380 종료 | 진단 보강 v375 완료. | [비화면 시험](history/evidence-index.md#a380-switch-probe) 뒤 실제 다중 창·F11 전환과 재현 시 로그·덤프 회수. A352의 다른 종료 원인 수리와 합쳐 종결하지 않음. | [열린 요구 A380](REQUIREMENTS.md#a380) |
+| A380 종료 | 진단 v375. [다중 창·F11](history/evidence-index.md#a380-switch-probe) 2회 종료 미재현. | 과거 목록 전환과 차이 있음. 재현 시 로그·덤프 회수. A352와 구분. | [열린 요구 A380](REQUIREMENTS.md#a380) |
 
 <a id="recording"></a>
 ## 녹음·녹화 — 실제 동작 검증 보류

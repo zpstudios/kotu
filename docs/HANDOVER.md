@@ -10,7 +10,7 @@
 
 ## 열린 작업과 다음 시작점
 
-- **[A447 편집기](REQUIREMENTS.md#a447)와 [A380 전환](REQUIREMENTS.md#a380)**을 순서대로 선택했다. [한글 첫 실행](history/evidence-index.md#a447-input-probe)과 [오디오 해제·ZIP 오류](history/evidence-index.md#a380-switch-probe)를 조사했다. 원격 화면 연결 복구 시 검수판의 경로·현재 창·설정을 다시 확인하고 클릭 전 본문 입력, 검색란 복귀 직후 Backspace·한글 조합을 검수한다. Test 정상 종료 후 검수용 DLL 3개와 설정 원문을 대조·복원한 뒤 All Readable의 실제 F11 전환을 확인한다. 최초 실행 20초 제보와 과거 종료의 원인은 미확정이다.
+- **[A447 편집기](REQUIREMENTS.md#a447)와 [A380 전환](REQUIREMENTS.md#a380)**을 순서대로 선택했다. [한글 첫 실행](history/evidence-index.md#a447-input-probe)과 [오디오 해제·ZIP 오류](history/evidence-index.md#a380-switch-probe)를 조사했다. 잠금 해제 후 본문 클릭 전 Enter·실행 취소, 다중 창에서 F11과 Open file을 거친 손상 ZIP 오류 처리 2회를 확인하고 검수판 파일과 설정을 복원했다. v0.442.15에서 복귀와 함께 보낸 첫 Backspace가 두 번 누락됐다. v0.442.16 후보는 검색란의 복귀 직후 초점 손실에 대응한다. 기본 설정에서 끝·중간 커서 검수를 통과했고 공식 배포·설치와 실제 한글 조합 검수는 남았다. 최초 실행 20초 제보와 과거 종료의 원인은 미확정이다.
 
 - **작업 보류**: 12월 13일 사용자가 원격 데스크톱 사용 중임을 알리고 [A439 조작 지연 조사](REQUIREMENTS.md#a439)를 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 12월 12일 재시도도 취소 오류로 끝나 Test 실행 전 정상 파일과 설정을 복원했다. 승인창 표시 여부와 취소 원인은 미확정이다. 근거는 `artifacts/a439-interaction-followup/r23/resume-2/outcome.json`이다. A450 배포·설치는 완료됐으며 실제 모니터 DPI 이동은 [미관측 검수](DEVICE-CHECKS.md#a450)로 남긴다.
 - **A441 공개 직후 재확인**: v0.442.1 공개 약 26초 뒤 격리 조회와 정상 재시작한 공식 앱의 조회·Updates 표시가 새 버전으로 일치했다. 당시 정상 종료의 기하 다섯 키 변경을 보존하고 현재 값을 설치 백업 기준으로 삼았다. 이후 공식 Setup 설치는 Updates 버튼의 다운로드·설치 검수와 구분한다. [근거·설정 차이](history/evidence-index.md#a441-update-check)를 따르며 과거 조회 차이의 [원인은 미확정](REQUIREMENTS.md#a441)이다. [A442 위치·DPI 차이](REQUIREMENTS.md#a442)의 최초 원인도 미해결이며 v0.442.1의 정상 저장·재시작 성공을 과거 인과 해결로 확대하지 않는다.

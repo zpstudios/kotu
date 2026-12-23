@@ -4,7 +4,7 @@ A438 in v0.435.0 extends PDF and HWP search through the read-only [page/document
 
 ## Returning to the Find box
 
-When switching back to a text document, the Find box should accept keyboard input at the existing caret or selection if it still owns focus. Backspace uses the standard text field behavior. Changing focus to another control takes precedence. The editor must leave the document unchanged when the query is edited. See the [window switching checks](../../history/evidence-index.md#a447-search-return).
+When switching back to a text document, the Find box should accept keyboard input at the existing caret or selection if it still owns focus. Backspace uses the standard text field behavior. Changing focus to another control takes precedence. The editor must leave the document unchanged when the query is edited. If Find regains and then loses input focus during activation while it is still the selected control, restore its input connection immediately. A delayed check covers a missing event. Only one attempt is allowed per switch, and composition and user input take precedence. See the [window switching checks](../../history/evidence-index.md#a447-search-return) and [first key checks](../../history/evidence-index.md#a447-input-probe).
 
 ## 2026-10-23 reinforcement — v0.401.0
 

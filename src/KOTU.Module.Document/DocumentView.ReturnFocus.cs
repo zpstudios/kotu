@@ -43,7 +43,8 @@ public sealed partial class DocumentView
 
     private async Task RestoreFindAfterActivationAsync(FindReturnFocus request)
     {
-        // 첫 LostFocus 뒤에도 WinUI의 GotFocus·LostFocus가 이어졌다. 전환이 끝날 시간을 한 번만 둔다.
+        // 복귀 직후 GotFocus → LostFocus에서 이미 처리했다면 재시도하지 않는다.
+        // 두 이벤트가 모두 오지 않는 경우에만 기존 지연 확인을 사용한다.
         await Task.Delay(90);
         if (ReferenceEquals(_findReturn, request)) RestoreFindFocus(request);
     }
