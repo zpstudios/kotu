@@ -17,6 +17,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
     private ModuleWorker? _worker;
     private OfficeTextPreview? _preview;
     private HwpPagePane? _pages;
+    private OfficeGraphicPane? _graphics;
     private object? _bottomOverlay;
     private string _textNotice;
     private bool _showPages;
@@ -55,6 +56,8 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
             PageControls.Detach();
             _pages?.Close();
             _pages = null;
+            _graphics?.Close();
+            _graphics = null;
             _preview = null;
             TextList.ItemsSource = null;
         };
@@ -88,7 +91,18 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
                 _pages.SearchBodyInteraction += OfficeFindBar.ObserveBodyInteraction;
                 PageControls.Attach(_pages);
             }
-            SetView(_pages is not null);
+            else if (_preview.Graphics.Count > 0)
+            {
+                try
+                {
+                    _graphics = new OfficeGraphicPane(PageHost, _preview.Graphics);
+                    _graphics.Failed += PageFailed;
+                    if (_bottomOverlay is { } overlay) _graphics.SetBottomOverlay(overlay);
+                    PageControls.Attach(_graphics);
+                }
+                catch { DropGraphics(); }
+            }
+            SetView(_pages is not null || (_graphics is not null && _preview.Format == "ODP"));
             ContentOpened?.Invoke(_path);
             if (!_closed && result.Source is not null && _pages is { } pane)
             {
@@ -111,28 +125,47 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
         // WebView2 이벤트 핸들러가 반환된 다음 컨트롤을 닫는다.
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_closed || _pages is null) return;
+            if (_closed || (_pages is null && _graphics is null)) return;
             PageControls.Detach();
-            _pages.Close();
+            _pages?.Close();
             _pages = null;
+            DropGraphics();
             _textNotice = ("Page preview unavailable for this document. Showing text preview. " + _textNotice).TrimEnd();
             SetView(false);
         });
     }
 
-    private void SwitchView(object sender, RoutedEventArgs e) => SetView(!_showPages && _pages is not null);
+    private void DropGraphics()
+    {
+        if (_graphics is null) return;
+        PageControls.Detach();
+        _graphics.Close();
+        _graphics = null;
+    }
+
+    private void SwitchView(object sender, RoutedEventArgs e) =>
+        SetView(!_showPages && (_pages is not null || _graphics is not null));
 
     private void SetView(bool pages)
     {
+        if (pages && _graphics is { } graphics)
+        {
+            try { graphics.Open(); }
+            catch { DropGraphics(); pages = false; }
+        }
+        if (!pages) _graphics?.Suspend();
         _showPages = pages;
-        ViewMode.Visibility = _pages is null ? Visibility.Collapsed : Visibility.Visible;
-        var viewAction = pages ? "Text view" : "Page view";
+        var slides = _preview?.Format == "ODP";
+        ViewMode.Visibility = _pages is null && _graphics is null ? Visibility.Collapsed : Visibility.Visible;
+        var viewAction = pages ? "Text view" : _graphics is null ? "Page view" : slides ? "Slide view" : "Chart view";
         AutomationProperties.SetName(ViewMode, viewAction);
         ToolTipService.SetToolTip(ViewMode, viewAction);
         ViewModeIcon.Glyph = pages ? "\uE8A5" : "\uE890";
         PageControls.Visibility = PageHost.Visibility = pages ? Visibility.Visible : Visibility.Collapsed;
-        Notice.Text = _textNotice;
-        Notice.Visibility = !pages && _textNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Notice.Text = !pages ? _textNotice : _graphics is null ? "" : slides
+            ? "Slide preview. Styling and charts are approximate. Some objects may be omitted. Search opens text view."
+            : "Chart preview from saved values. Some charts may be omitted. Search opens text view.";
+        Notice.Visibility = Notice.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var textVisibility = pages ? Visibility.Collapsed : Visibility.Visible;
         TextList.Visibility = CopyButton.Visibility = TextSmaller.Visibility = TextLarger.Visibility = textVisibility;
         StatusText.Text = "No previewable text was found. Export to PDF to view graphical content.";
@@ -186,6 +219,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
     {
         _bottomOverlay = overlay;
         _pages?.SetBottomOverlay(overlay);
+        _graphics?.SetBottomOverlay(overlay);
     }
     public void AttachDriveStrip(object strip) => DriveStripHost.Content = strip as UIElement;
     public void ShowDriveStrip(bool show)

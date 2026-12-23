@@ -1,3 +1,5 @@
+using KOTU.Core.Routing;
+
 namespace KOTU.Module.Image;
 
 /// <summary>
@@ -24,6 +26,8 @@ public sealed class ImageFolderNavigator
     private static readonly NaturalStringComparer NameComparer = new();
 
     private readonly List<string> _files;
+    private IReadOnlySet<string>? _restricted;
+    public bool BlocksAutomaticRead(string path) => _restricted?.Contains(path) == true;
     private int _index;
 
     /// <param name="filePath">처음 연 파일의 경로.</param>
@@ -65,8 +69,13 @@ public sealed class ImageFolderNavigator
     }
 
     /// <summary>실제 파일 시스템(Directory.EnumerateFiles)을 사용하는 기본 생성 헬퍼.</summary>
-    public static ImageFolderNavigator Create(string filePath) =>
-        new(filePath, SupportedExtensions, Directory.EnumerateFiles);
+    public static ImageFolderNavigator Create(string filePath)
+    {
+        HashSet<string>? restricted = null;
+        IEnumerable<string> Files(string folder) => BrowseFileOrder.EnumerateFiles(folder,
+            path => (restricted ??= new(StringComparer.OrdinalIgnoreCase)).Add(path));
+        return new ImageFolderNavigator(filePath, SupportedExtensions, Files) { _restricted = restricted };
+    }
 
     /// <summary>
     /// A346: 셸이 준 <b>탐색기 좌 리스트의 표시 순서</b>를 그대로 항해 목록으로 삼는다
@@ -91,7 +100,10 @@ public sealed class ImageFolderNavigator
         if (!files.Any(f => PathEquals(f, currentPath)))
             files.Add(currentPath);
 
-        return new ImageFolderNavigator(files, files.FindIndex(f => PathEquals(f, currentPath)));
+        return new ImageFolderNavigator(files, files.FindIndex(f => PathEquals(f, currentPath)))
+        {
+            _restricted = (orderedFiles as BrowseFileOrder)?.Restricted
+        };
     }
 
     /// <summary>목록의 파일 수.</summary>

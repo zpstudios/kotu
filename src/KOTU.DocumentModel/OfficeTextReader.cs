@@ -12,10 +12,11 @@ namespace KOTU.DocumentModel;
 public sealed record OfficeTextPreview(string Format, string Text, bool Truncated)
 {
     public IReadOnlyList<int> PageStarts { get; init; } = [];
+    public IReadOnlyList<OfficeGraphicPage> Graphics { get; init; } = [];
 }
 
 /// <summary>오피스 파일의 오프라인 본문 미리보기. 페이지 레이아웃 렌더러나 편집기가 아니다.</summary>
-public static class OfficeTextReader
+public static partial class OfficeTextReader
 {
     public const int MaxFileBytes = 64 * 1024 * 1024;
     internal const int MaxPartBytes = 8 * 1024 * 1024;
@@ -64,7 +65,8 @@ public static class OfficeTextReader
         var preview = new OfficeTextPreview(extension[1..].ToUpperInvariant(), text.Trim(), output.Truncated)
         {
             PageStarts = output.PageStarts.Where(offset => offset >= prefix && offset < text.Length)
-                .Select(offset => offset - prefix).ToArray()
+                .Select(offset => offset - prefix).ToArray(),
+            Graphics = output.Graphics
         };
         return (preview, extension == ".hwp" ? bytes : null);
     }
@@ -145,6 +147,19 @@ public static class OfficeTextReader
             output.StartPage();
         }
         WalkOdf(body, output, WriteChart);
+        // 본문과 차트가 먼저 예산을 쓴다. 선택적인 조판 정보는 같은 패키지에서 한 번만 읽는다.
+        if (kind == "presentation" && entries.TryGetValue("styles.xml", out var styles) &&
+            styles.Length <= MaxPartBytes && styles.Length <= MaxFileBytes - readTotal)
+        {
+            try { output.Graphics = ReadSlides(body, Xml(Part("styles.xml"), cancel), output, cancel); }
+            catch (Exception ex) when (ex is XmlException or InvalidDataException) { /* retain text */ }
+        }
+        else if (kind is "spreadsheet" or "text")
+        {
+            // 시트·문서의 물리적 쪽 크기는 추측하지 않는다. 차트만 별도 보기로 제공한다.
+            output.Graphics = output.Charts.Values.Select(chart => new OfficeGraphicPage(800, 460,
+                [new OfficeFrame(0, 0, 800, 460, "", chart)])).ToArray();
+        }
         return;
 
         void WriteChart(XElement obj)
@@ -180,6 +195,7 @@ public static class OfficeTextReader
                 if (child.Name == XName.Get("title", Chart) || child.Name == XName.Get("subtitle", Chart)
                     || child.Name == XName.Get("table", Table))
                     WalkOdf(child, output, null);
+            if (output.Charts.Count < 128 && ReadChart(chart, cancel) is { } graphic) output.Charts[obj] = graphic;
         }
 
         byte[] Part(string name, int limit = MaxPartBytes)
@@ -236,6 +252,9 @@ public static class OfficeTextReader
         if (ns == TextNs && name == "soft-page-break" && output.WriterPages && writeChart is not null) output.StartPage();
         var start = output.Length;
         foreach (var child in element.Elements()) WalkOdf(child, output, writeChart);
+        if (ns == Draw && name == "text-box" && element.Parent?.Parent?.Name == XName.Get("page", Draw)
+            && output.FrameText.Count < 1024 && output.Length - start is > 0 and <= 4096)
+            output.FrameText[element] = output.Slice(start).TrimEnd('\n');
         if (ns == Table && name is "table-cell" or "covered-table-cell")
         {
             if (output.Length == start || string.IsNullOrWhiteSpace(output.Slice(start)))
@@ -448,6 +467,9 @@ public static class OfficeTextReader
         public bool Truncated { get; set; }
         public int Length => _text.Length;
         public bool WriterPages { get; set; }
+        public IReadOnlyList<OfficeGraphicPage> Graphics { get; set; } = [];
+        public Dictionary<XElement, OfficeChart> Charts { get; } = [];
+        public Dictionary<XElement, string> FrameText { get; } = [];
         public List<int> PageStarts { get; } = [];
         public void StartPage(string? slide = null)
         {

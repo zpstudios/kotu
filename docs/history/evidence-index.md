@@ -4,6 +4,31 @@
 
 ## 고정 원문
 
+<a id="a460-sequence"></a>
+### A460 편집기·재생·클라우드·탐색기·문서 후속 작업
+
+[사용자 선택](requirements-completed-index.md#a460)에 따라 `artifacts/a460-sequence/`에서 순서대로 대조했다.
+
+1. [편집기](../REQUIREMENTS.md#a447)에서 WebView 탐색 실패나 모델 생성 예외가 발생하면 도착할 수 없는 준비 신호를 기다리는 경로를 수정했다. 조합이 시작되면 이전 선택에 대한 초점·메뉴 요청을 무효화한다. 격리 사본에서 고정 의존성 3개의 SHA-512를 검사하고 기존 번들을 재현한 뒤 `bundle/editor1-*`의 프로토콜·표시 시험과 `p10/editor` 295시험을 통과했다.
+
+`trace-19916.txt`(기존)·`trace-6240.txt`(후보)에서 한글 12만 줄을 각각 한 번 열어 본문 표시 전환까지 2,833·2,719ms, 첫 호스트 Rendering까지 2,863·2,768ms였다. `ed01-*`·`ed03-*`에서 클릭 전 Enter 또는 영문 입력과 실행 취소를 관측했다. 최초 픽셀·입력 가능 시각이나 속도 개선율을 뜻하지 않는다. `trace-9172.txt`의 검수 전용 잘못된 모델 입력에서는 전송 약 6ms 뒤 대체 편집기로 전환을 시작했고 `ed02-failed-model-0.jpg`에서 원문과 입력 초점을 확인했다. 이전 20초 제보의 원인은 미확정이다. 원격 입력 도구의 한영 키 미지원으로 실제 한글 조합 중 전환은 미관측이며 조합 취소 후 뒤늦은 초점 복귀는 자동시험으로 확인했다. 계측 파일과 검수판 설정 원문을 복원했다.
+
+2. [미디어](../features/product-contracts.md)에서 목록과 EQ 실패 회복을 분리했다. `media-recovery`는 실제 libvlc에서 각 18프리셋·10밴드를 두 번 읽었고 MP3·MP4 폴더가 없을 때의 실패와 생성 후 재열거를 확인했다. `p10/playlist` 43시험과 `p10/equalizer` 63시험을 통과했다. `p03`은 Audio에 Core 전용 빌드 상수를 사용해 최초 빌드가 실패했다. 검수 도구만 공용 식별자로 고친 뒤 첫 폴더 스캔과 EQ 조회에 예외를 넣었다. `playlist-probe-19952.txt`·`playlist-probe-20232.txt`·`equalizer-probe-19952.txt`는 각각 1·2회차까지 기록했다. 무음 오디오의 반복을 끄고 EQ 밴드와 여러 프리셋, 곡 종료 후 다음 MP3 진행을 확인했다. 영상은 목록 반복에서 다음 MP4로 전환했다(`med01-progress-0.jpg`, `med02-next-0.jpg`). 계측 파일과 검수판 설정은 원문으로 복원했다.
+
+3. [OneDrive](../REQUIREMENTS.md#a399) 원본을 열지 않고 두 루트와 로컬 열거 가능 1단계 폴더를 합쳐 20곳의 파일 128개를 조사했다. 경로·이름을 저장하지 않았다. `cf-states`의 일반 열거에서는 클라우드 태그가 드러나지 않아 별도 확인 프로그램의 [조사 스레드에서만 표시 모드](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-rtlsetthreadplaceholdercompatibilitymode)를 설정하고 복원했다. `cf-visible`과 `cf-confirm` 두 번 모두 [Windows 상태](https://learn.microsoft.com/en-us/windows/win32/api/cfapi/ne-cfapi-cf_placeholder_state)상 placeholder 116개가 InSync였고 그중 Partial 104개 전부가 자동 원본 접근 차단 대상이었다. 나머지 24개는 속성상 허용 후보였다. 전송 중인 실제 파일과 다운로드 발생 여부는 관측하지 않았다.
+
+`cloud-before`·`cloud-after`는 위 속성을 재생했다. 차단 104건 모두 캐시 전용 재시도·재열거 후 로컬 복구·다시 원격 또는 조회 오류일 때 차단을 모의 확인했다. 일반 손상·거부·기타 실패를 유형별 6,000건 완료한 뒤 새 파일의 캐시 누락을 시험했다. 변경 전 4,096개에서 등록이 중단돼 새 파일은 자동 재시도가 없었고 변경 후에는 세 경우 모두 가능했다. [이력·상한 정책](../A399-CONDITIONAL-RETRY.md)은 유지한다. 목록 작성 때 원본 금지 상태를 이미지 이웃 선읽기·미디어 자동 진행에도 전달한다. 속성 확인과 파일 열기 사이의 상태 변화까지 차단할 수는 없다.
+
+4. [탐색기 정보](../features/product-contracts.md)는 정보 패널에서 선택이 150ms 유지될 때 가까운 가시 항목을 한 번에 하나씩, 선택당 최대 두 건, 목록 세대당 실패 포함 24건까지 준비한다. UNC 경로·클라우드 표시·재분석 지점과 크기 초과를 제외한다. 드라이브 문자로 연결된 네트워크 경로의 별도 판별은 없다. 검증을 통과한 오디오·영상·PDF의 일괄 정보, 512KiB 이하 텍스트와 128KiB 이하의 제한된 ZIP을 대상으로 한다. 정보가 불완전하거나 파일이 바뀌면 일반 조회로 돌아간다.
+
+기존 검수판의 첫 측정은 이름과 경로가 뒤바뀌어 기본 행만 나온 `info-cost`를 제외했다. 입력을 바로잡은 `info-cost2`의 15회 중앙값은 MP3·MP4·TXT·ZIP 순으로 상세 조회 21.14·26.44·2.26·0.62ms, 모의 캐시 적중 18.3·16.4·13.8·4.0µs였다. 화면 전환 시간과 구분한다. `p04`는 편집 도중 복사한 서로 다른 시점의 코드로 빌드 실패 후 입력을 맞춰 재빌드했다. `info-candidate`에서 같은 네 파일의 37·47·13·13행이 일반 조회와 일치했고 크기 변경·클라우드 표시를 거부했다. 시험 PDF는 예열을 건너뛰었고 선택 시 20행을 얻었다.
+
+5. [OpenDocument](../features/editor/office-text-preview-A45.md)는 `office-hashes.json`의 세 문서로 확인했다. LibreOffice의 [chart.odp](https://github.com/LibreOffice/core/blob/master/chart2/qa/extras/data/odp/chart.odp)와 [BarChartVeryLongLabel.odp](https://github.com/LibreOffice/core/blob/master/chart2/qa/extras/data/odp/BarChartVeryLongLabel.odp)는 내려받은 Git 객체가 각각 81a5f56b27de771a9aa356ba32657461a1b157d1, c627af79e4d5fdfc34bd9b75e9c07ea46755bb1b와 일치했다. `office-before`와 `office-after`에서 세 문서 모두 텍스트 해시가 유지됐다. 4:3 슬라이드에서 4범주·3계열, 16:9에서 1범주·3계열 차트 둘을 읽었다. 합성 `report.odp`는 두 쪽에서 글상자 세 개씩과 막대 12·18·9·24, 선 25·14·29·34를 얻었다. 원본 서식 전체를 재현하거나 수식을 계산하지 않는다.
+
+기존 기능의 호환성·안정성·작은 표시 개선을 묶어 [A443 기준](requirements-completed-index.md#a443)에 따라 [v0.442.18](../RELEASE-v0.442.18.md) 패치로 분류했다. `r01`은 입력 994개로 로컬 네이티브 참조를 재사용했다. `local-build-verification.json`에서 8그룹 1,932시험과 진단 코드 없는 Test·Standalone의 실행점과 빌드 구분을 확인했다. 독립 검토에서 UNC 제외 범위와 검색 결과 전환 시점을 명확히 했다.
+
+`office-candidate`와 `vis01-*`은 최종 검수판에서 관측했다. 두 쪽 사이의 이동, 막대·선, 숫자 키 3·4에 따른 검색 결과 강조와 슬라이드 복귀, 공개 문서 3계열 표시, ODT 텍스트와 차트 전환을 확인했다. 자동화의 문자열 전송으로 검색어가 들어간 것은 확인되지 않았다. 모든 형식 탐색기에서 PNG→MP3→MP4→TXT→ZIP→PDF 순으로 선택할 때 오른쪽 정보가 바뀌고 30,001줄·25파일·1쪽이 표시됐다. 화면만으로 캐시 적중을 판정하지 않았다. 본문 클릭 없이 TXT에 영문 k를 입력·실행 취소하고 미저장 표시가 사라진 뒤 정상 종료했다. 검수판의 마지막 폴더 한 키만 달라져 검수 전 28키 원문으로 복원했다. 정식 앱 52키는 불변이었다.
+
 <a id="a459-sequence"></a>
 ### A459 탐색기·창·미디어·문서 순차 점검
 

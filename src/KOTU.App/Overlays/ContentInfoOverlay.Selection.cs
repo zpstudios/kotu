@@ -15,6 +15,10 @@ public sealed partial class ContentInfoOverlay
     private CancellationTokenSource? _prefetchCts;
     private int _prefetchSeq;
     private int _metadataGeneration = -1;
+    internal Func<BrowseInfoKey, int, BrowseInfoWarmup.Visible?>? VisibleNeighbour { get; set; }
+    private BrowseInfoWarmup? _neighbours;
+    private CancellationTokenSource? _neighbourCts;
+    private readonly SemaphoreSlim _neighbourGate = new(1, 1);
     private ModuleWorkerPool PrefetchPool => _prefetchPool ??= new ModuleWorkerPool(
         "KOTU info prefetch", PrefetchConcurrency, ThreadPriority.BelowNormal);
 
@@ -30,10 +34,16 @@ public sealed partial class ContentInfoOverlay
         _activeSelectionKey = key;
         _activePath = entry.Path;
         var seq = ++_seq;
-        RenderItems(SelectionQuickInfo.BuildSafeRows(entry));
         // Safety precedes both cache lookup and worker creation, including unknown attributes.
-        if (!BrowseInfo.CanReadContent(entry)) return;
-        if (_selectionCache.TryGetValue(key, out var cached)) { RenderItems(cached); return; }
+        if (!BrowseInfo.CanReadContent(entry)) { RenderItems(SelectionQuickInfo.BuildSafeRows(entry)); return; }
+        var cached = _selectionCache.GetValueOrDefault(key) ?? _neighbours?.Get(key);
+        if (cached is not null)
+        {
+            RenderItems(cached);
+            QueueNeighbours(key);
+            return;
+        }
+        RenderItems(SelectionQuickInfo.BuildSafeRows(entry));
         var cts = _selectionCts = new CancellationTokenSource();
         _ = LoadSelectionAsync(entry, key, seq, cts);
     }
@@ -47,6 +57,7 @@ public sealed partial class ContentInfoOverlay
             if (cts.IsCancellationRequested || seq != _seq || _activeSelectionKey != key) return;
             StoreSelectionCache(key, items);
             RenderItems(items);
+            QueueNeighbours(key);
         }
         catch (OperationCanceledException) { }
         catch
@@ -62,9 +73,51 @@ public sealed partial class ContentInfoOverlay
 
     private void CancelSelectionRequest()
     {
+        _neighbourCts?.Cancel();
         _selectionCts?.Cancel();
         _activeSelectionKey = null;
         ++_seq;
+    }
+
+    // 선택 행이 준비된 뒤에만 대기한다. 연속 키 이동 중에는 후보 조회도, 워커 예약도 하지 않는다.
+    private void QueueNeighbours(BrowseInfoKey key)
+    {
+        if (VisibleNeighbour is null || _activeSelectionKey != key) return;
+        _neighbourCts?.Cancel();
+        var cts = _neighbourCts = new CancellationTokenSource();
+        _ = WarmNeighboursAsync(key, cts);
+    }
+
+    private async Task WarmNeighboursAsync(BrowseInfoKey key, CancellationTokenSource cts)
+    {
+        bool Active() => !cts.IsCancellationRequested && IsLoaded && IsOpen &&
+            _activeSelectionKey == key && _metadataGeneration == key.Generation;
+        BrowseInfoWarmup.Visible? Visible(int offset) => Active() ? VisibleNeighbour?.Invoke(key, offset) : null;
+        try
+        {
+            await Task.Delay(150, cts.Token);
+            await _neighbourGate.WaitAsync(cts.Token);
+            try
+            {
+                if (!Active() || _neighbours is not { } warm) return;
+                foreach (var candidate in warm.Plan(key, Visible, SelectionQuickInfo.WarmKind, _selectionCache.ContainsKey))
+                {
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, candidate.Row.Lifetime);
+                    var rows = await PrefetchPool.Run(context =>
+                        SelectionQuickInfo.TryWarm(candidate.Row.Entry, context.Cancellation), linked.Token);
+                    if (!Active() || !ReferenceEquals(_neighbours, warm)) return;
+                    if (rows is not null) warm.Remember(candidate, Visible(candidate.Offset), rows);
+                }
+            }
+            finally { _neighbourGate.Release(); }
+        }
+        catch (OperationCanceledException) { }
+        catch { /* A detached container or failed worker leaves on-demand selection intact. */ }
+        finally
+        {
+            if (ReferenceEquals(_neighbourCts, cts)) _neighbourCts = null;
+            cts.Dispose();
+        }
     }
 
     public void ShowCheckSummary(BrowseCheckSummary checks)
@@ -83,6 +136,7 @@ public sealed partial class ContentInfoOverlay
         CancelSelectionRequest();
         ++_prefetchSeq;
         _metadataGeneration = -1;
+        _neighbours = null;
         _prefetchCts?.Cancel();
     }
 
@@ -91,6 +145,8 @@ public sealed partial class ContentInfoOverlay
         // Sorting/filtering can publish the same scan repeatedly. Warm it at most once.
         // Newly revealed uncached files remain available through ordinary on-demand selection.
         if (_metadataGeneration == generation) return;
+        if (_activeSelectionKey?.Generation != generation) _neighbourCts?.Cancel();
+        _neighbours = new(generation);
         _prefetchCts?.Cancel();
         _selectionCache.Clear();
         _metadataGeneration = generation;

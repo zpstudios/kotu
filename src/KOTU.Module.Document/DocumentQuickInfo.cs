@@ -96,10 +96,32 @@ public static class DocumentQuickInfo
             ? BuildPdfRowsFrom(new Dictionary<string, object?>(), fallbackPath: null, pdfPageCount: 0)
             : BuildTextRowsFrom(null);
 
+    /// <summary>페이지 수 없는 셸 결과는 캐시하지 않는다. PDF 직접 열기는 선택 시에만 허용한다.</summary>
+    public static IReadOnlyList<ContentInfoItem>? PdfBatchRows(Func<IReadOnlyList<string>, Dictionary<string, object?>> query)
+    {
+        var props = query(PdfPropertyKeys);
+        if (Number(Get(props, "System.Document.PageCount")) is not > 0) return null;
+        return [ContentInfoItem.Separator, .. BuildPdfRowsFrom(props, fallbackPath: null, pdfPageCount: 0)];
+    }
+
+    public static IReadOnlyList<ContentInfoItem>? SmallTextRows(string path, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        using var stream = SharedRead.Open(path);
+        var stats = SavedTextStatistics.Read(stream, cancellation: cancellation, maxBytes: BrowseInfoWarmup.TextBytes);
+        if (stats?.Lines is null) return null;
+        return [ContentInfoItem.Separator, .. BuildTextRowsFrom(stats)];
+    }
+
     private static List<ContentInfoItem> OfficePreviewRows(string path) =>
         [new("Format", Path.GetExtension(path).TrimStart('.').ToUpperInvariant()),
-         new("View", Path.GetExtension(path).Equals(".hwp", StringComparison.OrdinalIgnoreCase)
-             ? "Page and text preview" : "Text preview (not original layout)")];
+         new("View", Path.GetExtension(path).ToLowerInvariant() switch
+         {
+             ".hwp" => "Page and text preview",
+             ".odp" => "Text preview and supported slide layouts",
+             ".ods" or ".odt" => "Text preview and supported charts",
+             _ => "Text preview (not original layout)",
+         })];
 
     /// <summary>PDF 갈래 판정 — 라우팅(DocumentModule.Extensions의 .pdf)과 같은 짝.</summary>
     private static bool IsPdfPath(string path) =>

@@ -114,10 +114,9 @@ public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? cl
                 else if (state.Used > 0)
                     state.NextAllowed = _owner._clock.GetUtcNow() + TimeSpan.FromSeconds(8);
                 state.Active--;
-                // 일반 성공만으로 장시간 사용 뒤 새 경로의 회복을 막지 않는다.
+                // 일반 요청의 성공·손상·접근 거부 등에서 남길 상태가 없으면 슬롯을 돌려준다.
                 // 다른 표면의 활성 요청, 이전 miss, 소진 예산과 차단 이력은 계속 보존한다.
-                if (outcome == ThumbnailOutcome.Available && state.Active == 0 &&
-                    !state.Eligible && !state.Blocked && state.Used == 0)
+                if (state.Active == 0 && !state.Eligible && !state.Blocked && state.Used == 0)
                     _owner._paths.Remove(_path);
                 _state = null;
             }

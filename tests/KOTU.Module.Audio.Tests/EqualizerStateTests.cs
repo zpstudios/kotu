@@ -8,6 +8,45 @@ public class EqualizerStateTests
     private static EqualizerCatalog Catalog() => new([60, 170, 310],
         [new("Rock", new EqualizerSnapshot(7.5f, [5, -3, 4])), new("Flat", new EqualizerSnapshot(12, [0, 0, 0]))]);
 
+    [Fact]
+    public void CatalogFailureRecoversSavedPresetOnSingleRetry()
+    {
+        var calls = 0;
+        var catalog = EqualizerNative.ReadCatalog(() => true,
+            () => ++calls == 1 ? throw new InvalidOperationException() : Catalog());
+        var state = new EqualizerState("Rock", "");
+        Assert.True(state.SetCatalog(Assert.IsType<EqualizerCatalog>(catalog)));
+        Assert.Equal("Rock", state.Selection);
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public void CatalogFailureStopsAfterRetryOrUnload(bool active, int attempts)
+    {
+        var calls = 0;
+        var catalog = EqualizerNative.ReadCatalog(() => active, () =>
+        {
+            calls++;
+            throw new InvalidOperationException();
+        });
+        Assert.Null(catalog);
+        Assert.Equal(attempts, calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmptyPresetsAndAbsentBandsAreNormalResults(bool hasBands)
+    {
+        var calls = 0;
+        var expected = hasBands ? new EqualizerCatalog([60], []) : null;
+        var catalog = EqualizerNative.ReadCatalog(() => true, () => { calls++; return expected; });
+        Assert.Same(expected, catalog);
+        Assert.Equal(1, calls);
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("Rock", "Rock")]

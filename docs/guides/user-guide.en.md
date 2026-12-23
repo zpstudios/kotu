@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.17.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.442.18.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -370,7 +370,7 @@ editor either way.
   or choose **Original**, **Contain**, **Fit width** or **Fit height**, as you would for a PDF.
 - Choose **Text view** in the bottom bar to select and copy HWP text. `.hwpx`, `.odt`, `.ods` and `.odp`
   open directly as text previews. **Copy text** copies the displayed text and `A−` / `A+` change its size.
-- OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.
+- OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. Supported ODP slides show text boxes and charts in their saved positions. For ODT and ODS, choose Chart view to see supported embedded bar and line charts. Some objects and formatting may be omitted. Showing a search match switches to text view. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.
 - HWP 3.x and encrypted, DRM-protected or distribution-only documents are not supported. Very large previews
   stop at 200,000 characters and say so on screen. KOTU never uploads or modifies these documents.
 - **Settings → Credits** identifies Hancom's public HWP document file specification for text previews

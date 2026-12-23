@@ -1,6 +1,8 @@
 using SharpCompress.Archives.Zip;
 using SharpCompress.Readers;
+using System.Buffers.Binary;
 using KOTU.Core.Contracts;
+using KOTU.Core.IO;
 using KOTU.Core.Routing;
 
 namespace KOTU.Module.Archive;
@@ -59,6 +61,33 @@ public static class ArchiveQuickInfo
     /// </summary>
     public static List<ContentInfoItem> BlankPropertyRows() => BuildRowsFrom(null, null);
 
+    /// <summary>작은 단일 ZIP만. 별도 파트·암호 UI·항목 열기 없이 제한된 스냅샷의 중앙 목록을 읽는다.</summary>
+    public static IReadOnlyList<ContentInfoItem>? SmallZipRows(string path, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (!Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) return null;
+        using var file = SharedRead.Open(path);
+        var length = file.Length;
+        if (length is < 22 or > BrowseInfoWarmup.ZipBytes) return null;
+        var bytes = new byte[(int)length];
+        file.ReadExactly(bytes);
+        cancellation.ThrowIfCancellationRequested();
+        // 주석·분할·ZIP64 등 단순한 종료 레코드로 판별할 수 없는 형식은 실제 선택에 맡긴다.
+        var end = bytes.AsSpan(bytes.Length - 22);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(end) != 0x06054b50 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != 0) return null;
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(end[10..]);
+        if (count is 0 or > 256 || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != count ||
+            (long)BinaryPrimitives.ReadUInt32LittleEndian(end[12..]) +
+            BinaryPrimitives.ReadUInt32LittleEndian(end[16..]) != length - 22) return null;
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var zip = ZipArchive.Open(stream, new ReaderOptions());
+        var stats = CountEntries(zip, cancellation, count);
+        if (stats is null || stats.FileCount + stats.FolderCount != count) return null;
+        return [ContentInfoItem.Separator, .. BuildRowsFrom(stats, null, length)];
+    }
+
     /// <summary>
     /// zip 압축률(원본 대비 몇 %인지 = 압축 파일 크기 x 100 / 원본 합, 반올림) — 탐색기 상세
     /// 줄(A155)의 조각 값. 항목 크기는 중앙 디렉터리에서만 읽는다(해제 없음).
@@ -77,7 +106,7 @@ public static class ArchiveQuickInfo
     /// 표시 행 조립 — 통계가 없어도(null) 라벨 행 넷은 그대로 나온다(부록 B 98 ①).
     /// path = 압축 파일 경로(압축률 계산에 파일 크기가 필요하다. null이면 압축률만 빈칸).
     /// </summary>
-    private static List<ContentInfoItem> BuildRowsFrom(ContentStats? stats, string? path)
+    private static List<ContentInfoItem> BuildRowsFrom(ContentStats? stats, string? path, long? packed = null)
     {
         var rows = new List<ContentInfoItem>();
         void Row(string label, string? value) =>
@@ -88,8 +117,8 @@ public static class ArchiveQuickInfo
         // 원본 합 0(빈 압축·통계 실패)은 크기·압축률 둘 다 의미가 없다 — 빈칸 행으로 둔다.
         var uncompressed = stats is { UncompressedSize: > 0 } ? stats.UncompressedSize : 0;
         Row("Uncompressed", uncompressed > 0 ? ExplorerListing.FormatSize(uncompressed) : null);
-        var percent = uncompressed > 0 && path is not null
-            ? CompressionPercent(path, uncompressed) : null;
+        var percent = uncompressed <= 0 ? null : packed is { } bytes
+            ? (int?)Math.Round(100.0 * bytes / uncompressed) : path is null ? null : CompressionPercent(path, uncompressed);
         Row("Compression", percent is { } value ? value + "%" : null);
         return rows;
     }
@@ -120,28 +149,31 @@ public static class ArchiveQuickInfo
             return null; // zip 한정(A155 사양 승계) — 나머지는 열림 축이 통계를 넘겨줄 때만 채워진다
         try
         {
-            var files = 0;
-            var folders = 0;
-            long original = 0;
             using var zip = ZipArchive.Open(archivePath, new ReaderOptions());
-            foreach (var entry in zip.Entries)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                if (entry.IsDirectory)
-                {
-                    folders++;
-                    continue;
-                }
-                files++;
-                original = checked(original + entry.Size);
-            }
-            cancellation.ThrowIfCancellationRequested();
-            return new ContentStats(files, folders, original);
+            return CountEntries(zip, cancellation);
         }
         catch (OperationCanceledException) { throw; }
         catch
         {
             return null;
         }
+    }
+
+    private static ContentStats? CountEntries(ZipArchive zip, CancellationToken cancellation, int? limit = null)
+    {
+        var files = 0;
+        var folders = 0;
+        long original = 0;
+        foreach (var entry in zip.Entries)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (limit is { } max && files + folders >= max) return null;
+            if (entry.IsDirectory) { folders++; continue; }
+            files++;
+            original = checked(original + entry.Size);
+            if (limit is not null && (entry.Size < 0 || original > 64 * 1024 * 1024)) return null;
+        }
+        cancellation.ThrowIfCancellationRequested();
+        return new ContentStats(files, folders, original);
     }
 }

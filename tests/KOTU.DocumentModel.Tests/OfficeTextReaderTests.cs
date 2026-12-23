@@ -5,7 +5,7 @@ using Xunit;
 
 namespace KOTU.DocumentModel.Tests;
 
-public sealed class OfficeTextReaderTests
+public sealed partial class OfficeTextReaderTests
 {
     private const string OdfNamespaces = "xmlns:office='urn:oasis:names:tc:opendocument:xmlns:office:1.0' xmlns:text='urn:oasis:names:tc:opendocument:xmlns:text:1.0' xmlns:table='urn:oasis:names:tc:opendocument:xmlns:table:1.0' xmlns:draw='urn:oasis:names:tc:opendocument:xmlns:drawing:1.0'";
     private const string Manifest = "<manifest:manifest xmlns:manifest='urn:oasis:names:tc:opendocument:xmlns:manifest:1.0'/>";

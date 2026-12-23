@@ -2,3 +2,6 @@
 src/KOTU.App/Assets/Fonts/*.ttf -text
 src/KOTU.App/Assets/Fonts/*-OFL.txt -text -whitespace
 src/KOTU.App/Assets/WinUI-LICENSE.txt -text
+
+# Preserve spaces inside multiline strings in the generated Monaco bundle.
+src/KOTU.Module.Document/VirtualEditor/editor.js -text whitespace=-blank-at-eol

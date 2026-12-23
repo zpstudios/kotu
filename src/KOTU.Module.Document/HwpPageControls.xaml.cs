@@ -3,9 +3,21 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace KOTU.Module.Document;
 
+internal interface IOfficePageNavigation
+{
+    event Action? StateChanged;
+    int PageCount { get; }
+    int PageIndex { get; }
+    bool IsPagePending { get; }
+    PdfFitMode FitMode { get; }
+    void ApplyFit(PdfFitMode mode);
+    void ReapplyFit();
+    void MovePage(int step);
+}
+
 public sealed partial class HwpPageControls : UserControl
 {
-    private HwpPagePane? _pane;
+    private IOfficePageNavigation? _pane;
 
     public HwpPageControls()
     {
@@ -16,7 +28,7 @@ public sealed partial class HwpPageControls : UserControl
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => Refresh());
     }
 
-    internal void Attach(HwpPagePane pane)
+    internal void Attach(IOfficePageNavigation pane)
     {
         Detach();
         _pane = pane;

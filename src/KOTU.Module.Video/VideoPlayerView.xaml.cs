@@ -561,7 +561,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
             ? -1
             : _resumeStore.GetResumePositionMs(_filePath) ?? -1;
         LoadSubtitleList();
-        EnsurePlaylist(); // A11: 폴더 재생 목록 준비(워커행 — 자막 탐지와 같은 관용구)
+        EnsurePlaylist(); // 폴더 조회와 재생 제어는 별도 워커를 쓴다.
 
         using var media = new Media(lib, new Uri(_filePath));
         _pendingStartOverlay = true; // A12: 실제 재생이 시작되면(Playing) 오버레이 표시
@@ -601,12 +601,10 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
 
     /// <summary>
     /// A11: 현재 파일의 폴더 재생 목록(같은 폴더 스냅샷 — 감시 없음, 이미지 선례와 동일)을
-    /// 준비한다. 폴더 스캔은 파일당 속성 읽기가 있어 UI 스레드 금지(§11.1) — 자막 탐지와 같은
-    /// Worker.Run 관용구로 돌리고, 결과가 오기 전에 파일이 바뀌었으면 버린다.
+    /// 준비한다. 파일마다 속성을 읽는 스캔은 조회 워커에서만 실행하고 파일이 바뀌면 버린다.
     /// 목록 진행(OpenPath)으로 온 파일은 이미 목록의 현재 항목이라 재스캔하지 않는다.
     /// 테스트 클립은 목록 대상이 아니다(Assets 폴더 순회는 무의미 — 이어보기 제외와 같은 성질).
-    /// 스캔이 끝나기 전에 EOF가 오면 그 회차는 "목록 없음"으로 판정된다(아주 짧은 클립 +
-    /// 느린 네트워크 폴더의 희귀 경합 — 수용, 다음 EOF부터 정상).
+    /// EOF가 먼저 오면 자동 진행에 필요한 경우에만 이 요청을 제한 시간 안에서 기다린다.
     /// [오디오 동형 이식 완료 — v0.212.0] AudioModule.Extensions로 바꾸면 그대로 복제된다.
     /// <para>
     /// A349: 셸이 주입한 좌 리스트 순서(<see cref="SetBrowseOrder"/>)가 이 파일의 폴더 것이면
@@ -614,7 +612,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
     /// 폴더가 다르면(명령줄·드래그&amp;드롭·연결 프로그램) 종전 자체 열거 폴백 그대로다.
     /// </para>
     /// </summary>
-    private async void EnsurePlaylist()
+    private void EnsurePlaylist()
     {
         var file = _filePath!;
         if (IsTestClip(file))
@@ -640,26 +638,15 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
             return;
         }
 
-        var request = _workers.Playlist.Begin();
-        FolderPlaylist list;
-        try
+        _workers.StartPlaylist(ctx => FolderPlaylist.Scan(file, VideoModule.Extensions, ctx.Cancellation), list =>
         {
-            list = await _workers.QueryAsync(ctx =>
-                FolderPlaylist.Scan(file, VideoModule.Extensions, ctx.Cancellation), request);
-        }
-        catch
-        {
-            return; // 목록 생성 실패가 재생을 방해하면 안 된다(자막 탐지와 같은 규칙)
-        }
-
-        if (_tornDown || request.IsCancellationRequested || file != _filePath) return;
-
-        // 같은 폴더의 표시 순서가 먼저 도착하면 SetBrowseOrder가 자체 열거를 취소한다.
-        // 화면 순서를 최우선으로 적용하는 기존 최종 대조도 유지한다.
-        _playlist = SameFolder(_browseFolder, Path.GetDirectoryName(file))
-            ? FolderPlaylist.FromOrdered(_browseFiles, file, VideoModule.Extensions)
-            : list;
-        UpdateNeighborButtons();
+            if (_tornDown || file != _filePath) return;
+            // SetBrowseOrder는 같은 폴더의 자체 열거와 재시도를 취소한다. 표시 순서 우선.
+            _playlist = SameFolder(_browseFolder, Path.GetDirectoryName(file))
+                ? FolderPlaylist.FromOrdered(_browseFiles, file, VideoModule.Extensions)
+                : list;
+            UpdateNeighborButtons();
+        });
     }
 
     /// <summary>
@@ -677,8 +664,8 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         if (_filePath is not { } current || IsTestClip(current)) return;
         if (!SameFolder(folder, Path.GetDirectoryName(current))) return;
 
-        _workers.Playlist.Cancel();
         _playlist = FolderPlaylist.FromOrdered(files, current, VideoModule.Extensions);
+        _workers.Playlist.Cancel();
         UpdateNeighborButtons();
         // A348: 여기서는 CurrentPathChanged를 쏘지 않는다 — 목록만 갈아 끼웠을 뿐
         // 재생 중인 파일은 그대로다(current로 인덱스를 다시 찾았다).
@@ -1233,18 +1220,41 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         if (_neighborProbeRunning) return;
         // 재진입 가드(설계 §2.3): _tornDown은 Dispatch가 이중 검사했다. 여기서는
         // ② 그새 다른 파일로 전환되지 않았는지 ③ 사용자가 ▶로 이미 재시작하지 않았는지(Ended 유지)만.
-        if (_player is not { } p || _filePath is null || _filePath != endedFile) return;
+        if (_player is not { } p || endedFile is null || _filePath != endedFile) return;
         if (p.State != VLCState.Ended) return;
         var request = _pathProbe.Begin();
+        bool StillEnded() => !_tornDown && !request.IsCancellationRequested && _filePath == endedFile
+            && ReferenceEquals(_player, p) && p.State == VLCState.Ended;
+        bool AutoNext() => _loopMode != LoopMode.Off
+            || _settings.Get(PlaybackSettings.AutoNextKey, PlaybackSettings.AutoNextDefault);
 
-        // 전이 1: 한 파일 루프 — 횟수 내면 같은 파일 재시작(0 = 무한. "1" = 한 번 더 = 총 2회).
-        // 소진하면 아래 목록 진행으로 낙하한다(구 규칙 승계) — 다음 파일에서는 PlayCurrent가
-        // _loopPlays를 리셋하므로 새 파일도 같은 횟수만큼 돈다.
-        if (_loopMode == LoopMode.File && (_fileLoopLimit == 0 || _loopPlays < _fileLoopLimit))
+        // 자동으로 다시 열 때만 최신 속성을 확인한다. 사용자가 직접 여는 경로는 그대로 둔다.
+        async Task<AutomaticPlaybackFile?> ProbeAsync(string path)
         {
-            _loopPlays++;
-            ReplayCurrent();
-            return;
+            if (_playlist?.BlocksAutomaticRead(path) == true) return AutomaticPlaybackFile.Unavailable;
+            try
+            {
+                var status = await Worker.Run(ctx => FolderPlaylist.CheckAutomaticPlayback(path, ctx.Cancellation), request);
+                if (!StillEnded()) return null;
+                // 같은 파일 반복을 확인하는 도중 셸 목록이나 첫 스캔이 도착할 수 있다.
+                return _playlist?.BlocksAutomaticRead(path) == true ? AutomaticPlaybackFile.Unavailable : status;
+            }
+            catch (OperationCanceledException) { return null; }
+        }
+
+        // 전이 1: 한 파일 반복 한도를 소진하면 목록 진행으로 넘어간다. 원본 접근이
+        // 불가능한 경우에는 재생 횟수를 쓰거나 다음 파일로 건너뛰지 않고 정지한다.
+        var repeatFile = _loopMode == LoopMode.File && (_fileLoopLimit == 0 || _loopPlays < _fileLoopLimit);
+        if (repeatFile)
+        {
+            var status = await ProbeAsync(endedFile);
+            if (status is null || !StillEnded()) return;
+            if (status == AutomaticPlaybackFile.Local)
+            {
+                _loopPlays++;
+                ReplayCurrent();
+                return;
+            }
         }
 
         // A258(v0.258.0): 오토 넥스트 게이트 — 설정의 "Auto-play next file"(player.autoNext,
@@ -1254,8 +1264,11 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         // _loopMode가 여전히 File이라 게이트를 그냥 통과한다 — 소진 낙하는 종전대로 다음 파일로
         // 간다(A255 규칙 불변). 값은 캐시하지 않고 EOF마다 라이브로 읽는다(설정 변경 즉시 반영·
         // 이벤트 배선 0). 전이 1·4(같은 파일 재시작)는 이 게이트 앞뒤라 영향 없다.
-        var autoNext = _loopMode != LoopMode.Off
-            || _settings.Get(PlaybackSettings.AutoNextKey, PlaybackSettings.AutoNextDefault);
+        if (!repeatFile && AutoNext() && _playlist is null)
+        {
+            await _workers.WaitForPlaylistAsync(request);
+            if (!StillEnded()) return;
+        }
 
         // 전이 2: 다음 파일로(모든 모드 공통 — 루프 없음·한 파일 횟수 소진 포함).
         // 전이 3: 목록 루프 + 목록 끝 = 처음으로. 이 되감기가 "목록 1회 순환" 소모 시점이다
@@ -1265,7 +1278,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         // OpenPath = 기존 완결 경로 재사용(설계 §2.2 경로 B) — 이어보기 저장·Contain 회귀·
         // PlayCurrent·ContentOpened 셸 동기화(트레이·A174·A186 자동 숨김)까지 전부 따라온다.
         // 신규 셸 배선 0(설계 §5).
-        if (autoNext && _playlist is { } list)
+        if (!repeatFile && AutoNext() && _playlist is { } list)
         {
             while (true)
             {
@@ -1276,12 +1289,10 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
                     : null;
                 if (next is null) break;
 
-                bool exists;
-                try { exists = await Worker.Run(_ => File.Exists(next), request); }
-                catch (OperationCanceledException) { return; }
-                if (_tornDown || request.IsCancellationRequested || _filePath != endedFile ||
-                    !ReferenceEquals(_playlist, list) || !ReferenceEquals(_player, p) || p.State != VLCState.Ended) return;
-                if (!exists)
+                var status = await ProbeAsync(next);
+                if (status is null || !StillEnded() || !ReferenceEquals(_playlist, list)) return;
+                if (!AutoNext() || status == AutomaticPlaybackFile.Unavailable) break;
+                if (status == AutomaticPlaybackFile.Missing)
                 {
                     list.Remove(next);
                     continue;
@@ -1305,21 +1316,19 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         // 전이 4: 목록 루프인데 진행할 다음 파일이 없다 = 지금 파일이 곧 목록 전체다 →
         // 같은 파일 재시작. 이 재시작도 "되감기 1회"로 세어 같은 예산을 소모한다
         // (A255 — 구판의 무한 고정 폐기).
-        // **A330 ⓒ 개정**(오디오 실기기 보고의 동형 이식 — 영상에도 같은 결함이 있었다):
-        // 종전에는 이 판정이 위 `_playlist is { } list` 블록 **안**에 `list.Count == 1`
-        // 조건으로 있어, 목록이 **만들어지지 않은** 회차에는 목록 루프가 통째로 정지(전이 5)로
-        // 떨어졌다 — _playlist가 null이 되는 길은 셋이다: ⓐ 폴더 스캔 실패(EnsurePlaylist의
-        // catch) ⓑ 스캔이 끝나기 전에 EOF(그 주석의 "다음 EOF부터 정상"은 정지 전이에서는
-        // 성립하지 않는다 — 정지는 EOF를 더 만들지 않는다) ⓒ 내장 테스트 클립(목록 대상 제외).
-        // 이제 목록이 없거나 항목이 하나뿐이면 같은 뜻으로 본다.
-        // 모드 배타·A258 오토넥스트 게이트는 무영향이다(둘 다 루프 없음 축이고 여기는 목록 루프
-        // 전용). Count > 1인데 여기까지 왔다면 되감기 예산 소진이므로 종전대로 정지다.
+        // A330: 내장 미디어·조회 실패·대기 만료도 단일 항목과 같이 처리한다.
+        // 반복은 새 스캔을 시작하지 않는다. 여러 항목 중 원본 접근이 막힌 경우에는 정지한다.
         if (_loopMode == LoopMode.List && _playlist is not { Count: > 1 } &&
             (_listLoopLimit == 0 || _listLoops < _listLoopLimit))
         {
-            _listLoops++;
-            ReplayCurrent();
-            return;
+            var status = await ProbeAsync(endedFile);
+            if (status is null || !StillEnded()) return;
+            if (status == AutomaticPlaybackFile.Local)
+            {
+                _listLoops++;
+                ReplayCurrent();
+                return;
+            }
         }
 
         // 전이 5: 정지 — 종전 EndReached UI 갱신 그대로(유일하게 Ended에 머무는 경로 —

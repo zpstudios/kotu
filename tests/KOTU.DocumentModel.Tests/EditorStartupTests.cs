@@ -5,6 +5,31 @@ namespace KOTU.DocumentModel.Tests;
 public sealed class EditorStartupTests
 {
     [Fact]
+    public void OnlyTheExpectedNavigationCanEndStartupEarly()
+    {
+        var surface = new EditorSurfaceLifetime();
+        Assert.False(surface.NavigationFailed(0, success: false));
+        surface.BeginNavigation(7);
+        surface.BeginNavigation(9);
+        Assert.False(surface.NavigationFailed(7, success: false));
+        Assert.False(surface.NavigationFailed(10, success: false));
+        Assert.True(surface.NavigationFailed(9, success: false));
+        Assert.False(surface.NavigationFailed(9, success: false));
+    }
+
+    [Fact]
+    public void FinishedOrClosedSurfaceIgnoresLateFailure()
+    {
+        var surface = new EditorSurfaceLifetime();
+        surface.BeginNavigation(1);
+        Assert.False(surface.NavigationFailed(1, success: true));
+        Assert.False(surface.NavigationFailed(1, success: false));
+        surface.BeginNavigation(2);
+        surface.Release();
+        Assert.False(surface.NavigationFailed(2, success: false));
+    }
+
+    [Fact]
     public void BrowserIsPreparedOnceAndOnlyTheLastDocumentStartsIdleTime()
     {
         var lifetime = new EditorBrowserLifetime();

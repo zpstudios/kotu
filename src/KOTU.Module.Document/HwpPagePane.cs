@@ -7,7 +7,7 @@ using Microsoft.Web.WebView2.Core;
 namespace KOTU.Module.Document;
 
 /// <summary>검사를 마친 HWP 스냅샷 한 개를 로컬 전용 페이지 뷰에 전달한다.</summary>
-internal sealed class HwpPagePane(ContentControl host, Action requestEscape) : IReadOnlySearchSource
+internal sealed class HwpPagePane(ContentControl host, Action requestEscape) : IReadOnlySearchSource, IOfficePageNavigation
 {
     private const string HostName = "kotu-hwp.invalid";
     private const string PageUrl = "https://" + HostName + "/index.html";

@@ -17,11 +17,12 @@ public static class SavedTextStatistics
     private const string Utf8Name = "UTF-8";
     private const string Cp949Name = "CP949";
 
-    public static Stats? Read(Stream stream, bool skipOversized = false, CancellationToken cancellation = default)
+    public static Stats? Read(Stream stream, bool skipOversized = false, CancellationToken cancellation = default,
+        int? maxBytes = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var length = stream.Length;
-        if (length > CountBytes && skipOversized) return null;
+        if (length > CountBytes && skipOversized || maxBytes is { } limit && length > limit) return null;
         if (length == 0) return new(null, null, 1, 0);
         var truncated = length > CountBytes;
         var bytes = new byte[(int)Math.Min(length, CountBytes)];

@@ -98,6 +98,10 @@ public static class VideoQuickInfo
     public static List<ContentInfoItem> BlankPropertyRows() =>
         BuildRowsFrom(new Dictionary<string, object?>());
 
+    /// <summary>예열은 같은 키와 표시 규칙으로 일괄 조회만 한다. 실패 시 키별 재시도는 실제 선택에 맡긴다.</summary>
+    public static IReadOnlyList<ContentInfoItem> BatchRows(Func<IReadOnlyList<string>, Dictionary<string, object?>> query) =>
+        [ContentInfoItem.Separator, .. BuildRowsFrom(query(PropertyKeys))];
+
     /// <summary>
     /// 셸 속성 일괄 조회 — 실패하면 키별 개별 조회로 폴백하고(성공 키만 값), 그래도 전부
     /// 실패하면 빈 사전을 돌려준다(= 라벨만 나열). 파일을 아예 못 여는 경우(삭제 경합·잠김·

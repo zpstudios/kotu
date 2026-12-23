@@ -152,8 +152,12 @@ public class ThumbnailRetryTests
         Assert.Null(scene.Registry.Begin("c:\\test.pdf", true));
     }
 
-    [Fact]
-    public void Successful_previews_do_not_starve_later_cloud_cache_recovery()
+    [Theory]
+    [InlineData(ThumbnailOutcome.Available)]
+    [InlineData(ThumbnailOutcome.InvalidOrOversized)]
+    [InlineData(ThumbnailOutcome.AccessDeniedOrMissing)]
+    [InlineData(ThumbnailOutcome.OtherFailure)]
+    public void Ordinary_previews_with_no_retry_state_do_not_starve_later_cloud_cache_recovery(ThumbnailOutcome outcome)
     {
         var clock = new Clock();
         var registry = new ThumbnailRetryRegistry(clock: clock);
@@ -161,7 +165,8 @@ public class ThumbnailRetryTests
         {
             using var ordinary = registry.Begin($"local-{i}.png", false);
             Assert.NotNull(ordinary);
-            ordinary.Complete(ThumbnailOutcome.Available);
+            ordinary.Complete(outcome);
+            Assert.Null(registry.Delay($"local-{i}.png"));
         }
 
         var candidate = new ThumbnailRetryCandidate(registry, "online.jpg", clock);
@@ -177,17 +182,21 @@ public class ThumbnailRetryTests
         Assert.Equal((1, 0, false), registry.Inspect("online.jpg"));
     }
 
-    [Fact]
-    public void Success_cannot_forget_a_concurrent_probe_or_another_surfaces_miss()
+    [Theory]
+    [InlineData(ThumbnailOutcome.Available)]
+    [InlineData(ThumbnailOutcome.InvalidOrOversized)]
+    [InlineData(ThumbnailOutcome.AccessDeniedOrMissing)]
+    [InlineData(ThumbnailOutcome.OtherFailure)]
+    public void Ordinary_outcome_cannot_forget_a_concurrent_probe_or_another_surfaces_miss(ThumbnailOutcome outcome)
     {
         var clock = new Clock();
         var registry = new ThumbnailRetryRegistry(1, clock);
         using var slow = registry.Begin("photo", false);
         Assert.NotNull(slow);
-        registry.Begin("PHOTO", false)!.Complete(ThumbnailOutcome.Available);
+        registry.Begin("PHOTO", false)!.Complete(outcome);
         Assert.Equal((0, 1, false), registry.Inspect("photo"));
         slow.Complete(ThumbnailOutcome.IconFallback);
-        registry.Begin("PHOTO", false)!.Complete(ThumbnailOutcome.Available);
+        registry.Begin("PHOTO", false)!.Complete(outcome);
         clock.Advance(2);
         using var retry = registry.Begin("photo", true);
         Assert.NotNull(retry);

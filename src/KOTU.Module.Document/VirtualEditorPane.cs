@@ -98,7 +98,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             _view.Loaded += OnViewLoaded;
             _view.LostFocus += OnViewLostFocus;
             Content = _view;
-            await _view.EnsureCoreWebView2Async();
+            await _view.EnsureCoreWebView2Async().AsTask().WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
             if (_closed || _view?.CoreWebView2 is not { } core) return false;
             var settings = core.Settings;
             settings.IsScriptEnabled = true;
@@ -115,6 +115,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += OnResourceRequested;
             core.NavigationStarting += OnNavigationStarting;
+            core.NavigationCompleted += OnNavigationCompleted;
             core.NewWindowRequested += OnNewWindow;
             core.PermissionRequested += OnPermission;
             core.DownloadStarting += OnDownload;
@@ -140,8 +141,19 @@ internal sealed partial class VirtualEditorPane : UserControl
         catch (Exception ex) { if (!_closed) Fail(ex.Message); return false; }
     }
 
-    private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args) =>
+    private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
+    {
         args.Cancel = args.Uri != Origin + "/index.html#" + Buffer.Epoch;
+        if (!args.Cancel && !_ready.Task.IsCompleted) _surfaceLifetime.BeginNavigation(args.NavigationId);
+    }
+
+    private void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+    {
+        // 실패가 확정되면 ready 시간 제한을 기다리지 않는다. 컨트롤 해제는 LoadAsync에서 한다.
+        if (_surfaceLifetime.NavigationFailed(args.NavigationId, args.IsSuccess))
+            _ready.TrySetException(new InvalidOperationException("The local editor page could not open."));
+    }
+
     private void OnNewWindow(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args) => args.Handled = true;
     private void OnPermission(CoreWebView2 sender, CoreWebView2PermissionRequestedEventArgs args) => args.State = CoreWebView2PermissionState.Deny;
     private void OnDownload(CoreWebView2 sender, CoreWebView2DownloadStartingEventArgs args) => args.Cancel = true;
@@ -191,6 +203,12 @@ internal sealed partial class VirtualEditorPane : UserControl
                 return;
             }
             if (kind == "ready") { _ready.TrySetResult(true); return; }
+            if (kind == "load-failed")
+            {
+                if (_ready.Task.IsCompletedSuccessfully)
+                    _loaded.TrySetException(new InvalidOperationException("The local editor could not initialize the document."));
+                return;
+            }
             if (kind == "loaded")
             {
                 Buffer.VerifySnapshot(Buffer.Epoch, root.GetProperty("version").GetInt32(), root.GetProperty("text").GetString()!, false);
@@ -289,9 +307,12 @@ internal sealed partial class VirtualEditorPane : UserControl
     public Task<EditorSnapshot?> FocusEditorAsync(CancellationToken token = default, Func<bool>? stillCurrent = null)
     {
         token.ThrowIfCancellationRequested();
+        if (Buffer.IsComposing) throw new OperationCanceledException();
+        var selectionGeneration = SelectionGeneration;
         FocusNativeEditor();
-        if (stillCurrent is not null && !stillCurrent()) throw new OperationCanceledException();
-        return RequestAsync("focus", null, Buffer.Version, token);
+        if (Buffer.IsComposing || selectionGeneration != SelectionGeneration ||
+            (stillCurrent is not null && !stillCurrent())) throw new OperationCanceledException();
+        return RequestAsync("focus", new { selectionGeneration }, Buffer.Version, token);
     }
 
     public bool FocusSurfaceAttached => IsReady && !_closed && !_failed && _surfaceLifetime.IsAttached &&
@@ -376,6 +397,7 @@ internal sealed partial class VirtualEditorPane : UserControl
         {
             core.WebResourceRequested -= OnResourceRequested;
             core.NavigationStarting -= OnNavigationStarting;
+            core.NavigationCompleted -= OnNavigationCompleted;
             core.NewWindowRequested -= OnNewWindow;
             core.PermissionRequested -= OnPermission;
             core.DownloadStarting -= OnDownload;

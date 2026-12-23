@@ -1,4 +1,5 @@
 using KOTU.Module.Image;
+using KOTU.Core.Routing;
 using Xunit;
 
 namespace KOTU.Module.Image.Tests;
@@ -12,6 +13,30 @@ public class ImageFolderNavigatorTests
         new(currentFile, ImageFolderNavigator.SupportedExtensions, _ => folderFiles);
 
     private static string P(string name) => Path.Combine(Dir, name);
+
+    [Fact]
+    public void RecallOnOpen_is_not_lost_when_latest_attributes_look_local()
+    {
+        var first = new ExplorerListing.Entry(P("z.jpg"), "z.jpg", false, 3, default, default,
+            Attributes: FileAttributes.Normal);
+        var next = first with { Path = P("a.jpg"), Name = "a.jpg", Attributes = (FileAttributes)0x40000 };
+        var nav = ImageFolderNavigator.FromOrdered(BrowseFileOrder.FromEntries([first, next]), first.Path);
+        var reads = 0;
+        string? ReadNeighbor(ImageFolderNavigator source) => CloudFileAccess.ReadLocal(next.Path,
+            source.BlocksAutomaticRead(next.Path), default, () => { reads++; return "ready"; }, _ => FileAttributes.Normal);
+        Assert.Equal(next.Path, nav.PeekNext);
+        Assert.Null(ReadNeighbor(nav));
+        Assert.Equal(0, reads);
+        Assert.True(nav.MoveNext());
+        Assert.Equal(next.Path, nav.Current);
+        Assert.True(nav.BlocksAutomaticRead(next.Path.ToUpperInvariant()));
+
+        var local = next with { Attributes = FileAttributes.Normal };
+        var refreshed = ImageFolderNavigator.FromOrdered(BrowseFileOrder.FromEntries([first, local]), first.Path);
+        Assert.Equal("ready", ReadNeighbor(refreshed));
+        Assert.Equal(1, reads);
+        Assert.Null(ReadNeighbor(nav));
+    }
 
     // ---------- 자연 정렬 ----------
 

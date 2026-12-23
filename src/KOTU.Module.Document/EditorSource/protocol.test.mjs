@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 
 const source = readFileSync(new URL('editor.js', import.meta.url), 'utf8')
   .replace(/^import .*?;\r?\n/gm, '').replaceAll('import.meta.url', "'https://kotu-editor.invalid/editor.js'");
-function harness(text = 'a', readOnly = false, visual) {
+function harness(text = 'a', readOnly = false, visual, failModel = false) {
   let receive, change, cursor, scroll, compositionStart, compositionEnd, raw = [], current = text, version = 1;
   // Monaco on Windows defaults to CRLF when the initial text contains no line break.
   let eol = text.includes('\n') ? '\n' : '\r\n';
@@ -75,7 +75,8 @@ function harness(text = 'a', readOnly = false, visual) {
     window: { addEventListener(name, callback) { windowEvents[name] = callback; } }, document,
     createVisuals: (_, editor, model, visual) => { options.visual = visual; return { apply(value) { options.visual = value; }, viewport() { return { top: editor.getScrollTop(), left: 0, ...editor.getLayoutInfo() }; }, dispose() {} }; },
     monaco: { Selection, Range, editor: { EndOfLinePreference: { LF: 1 }, EndOfLineSequence: { LF: 0, CRLF: 1 },
-      createModel: () => { modelCreations++; return model; }, create(_, initial) { Object.assign(options, initial); return editor; } } }
+      createModel: () => { modelCreations++; if (failModel) throw new Error(text); return model; },
+      create(_, initial) { Object.assign(options, initial); return editor; } } }
   });
   vm.runInContext(source, context);
   const send = data => {
@@ -107,6 +108,28 @@ function harness(text = 'a', readOnly = false, visual) {
 }
 
 const h = harness();
+const failed = harness('sensitive text', false, undefined, true);
+assert.deepEqual(failed.messages(), [{ kind: 'ready', epoch: 'test' }, { kind: 'load-failed', epoch: 'test' }]);
+failed.send({ kind: 'load', text: 'late' });
+failed.send({ kind: 'activate' });
+assert.equal(failed.modelCreations, 1);
+assert.equal(failed.messages().length, 2, 'a failed model cannot be activated or reloaded');
+failed.unload();
+const ime = harness('본문');
+ime.send({ kind: 'activate' });
+const oldMenu = ime.menu();
+ime.compose(true);
+ime.blur();
+ime.send({ kind: 'focus', id: 1, expectedVersion: 1, payload: { selectionGeneration: 1 } });
+assert.equal(ime.focuses, 0, 'focus cannot interrupt composition');
+ime.compose(false);
+ime.send({ kind: 'focus', id: 2, expectedVersion: 1, payload: { selectionGeneration: 0 } });
+ime.send({ kind: 'edit-command', ticketId: oldMenu.id, action: 'selectAll' });
+assert.equal(ime.focuses, 0, 'canceling composition does not revive a delayed focus or menu action');
+assert.deepEqual(ime.selection, { anchor: 0, position: 0 });
+ime.send({ kind: 'focus', id: 3, expectedVersion: 1, payload: { selectionGeneration: 1 } });
+assert.equal(ime.focuses, 1);
+assert.equal(ime.text, '본문');
 assert.equal(h.options.fontFamily, 'system-ui', 'missing host family uses a system font');
 for (const family of ['Malgun Gothic', 'Segoe UI', 'Yu Gothic UI', '맑은 고딕']) {
   const session = harness('Wi 한글', false, { fontFamily: family });
@@ -222,7 +245,7 @@ assert.deepEqual(v.selection, { anchor: 8, position: 5 }, 'selection direction i
 assert.equal(v.revealed, 5);
 assert.equal(v.messages().at(-2).kind, 'state');
 assert.equal(v.pendingFrames, 0, 'select acknowledges the final state');
-v.send({ kind: 'focus', id: 2, expectedVersion: 1 });
+v.send({ kind: 'focus', id: 2, expectedVersion: 1, payload: { selectionGeneration: v.messages().at(-2).selectionGeneration } });
 assert.equal(v.focuses, 1); assert.deepEqual(v.selection, { anchor: 8, position: 5 }, 'focus does not clear the match');
 v.select(9, 12);
 v.send({ kind: 'replace', id: 3, expectedVersion: 1,

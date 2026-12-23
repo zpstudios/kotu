@@ -2,6 +2,8 @@ using KOTU.Core.Routing;
 
 namespace KOTU.Core.Navigation;
 
+public enum AutomaticPlaybackFile { Local, Missing, Unavailable }
+
 /// <summary>
 /// 같은 폴더의 재생 대상 파일 목록을 자연 정렬(natural sort)로 유지하며 이전/다음 탐색을
 /// 제공하는 순수 로직 클래스 (A11, v0.210.0 — docs/A11-playlist-design.md §1).
@@ -45,6 +47,8 @@ public sealed class FolderPlaylist
     private static readonly NaturalFileNameComparer NameComparer = new();
 
     private readonly List<string> _files;
+    private IReadOnlySet<string>? _restricted;
+    public bool BlocksAutomaticRead(string path) => _restricted?.Contains(path) == true;
     private int _index;
 
     /// <param name="filePath">처음 연 파일의 경로.</param>
@@ -131,7 +135,10 @@ public sealed class FolderPlaylist
         if (!files.Any(f => PathEquals(f, currentPath)))
             files.Add(currentPath);
 
-        return new FolderPlaylist(files, files.FindIndex(f => PathEquals(f, currentPath)));
+        return new FolderPlaylist(files, files.FindIndex(f => PathEquals(f, currentPath)))
+        {
+            _restricted = (orderedFiles as BrowseFileOrder)?.Restricted
+        };
     }
 
     /// <summary>
@@ -140,22 +147,16 @@ public sealed class FolderPlaylist
     /// (설계 §1.3 · ARCHITECTURE.md §11.1 동기 IO 금지 — 모듈은 Worker.Run 경유로 생성한다).
     /// </summary>
     public static FolderPlaylist Create(string filePath, IReadOnlyCollection<string> supportedExtensions) =>
-        new(filePath, supportedExtensions, Directory.EnumerateFiles, IsVisibleOnDisk);
+        Scan(filePath, supportedExtensions, default);
 
     /// <summary>뷰의 폴더 전환 시 이전 목록의 열거와 추가 속성 조회를 중단한다.</summary>
     public static FolderPlaylist Scan(string filePath, IReadOnlyCollection<string> supportedExtensions,
         CancellationToken cancellation)
     {
-        IEnumerable<string> Files(string folder)
-        {
-            cancellation.ThrowIfCancellationRequested();
-            foreach (var path in Directory.EnumerateFiles(folder))
-            {
-                cancellation.ThrowIfCancellationRequested();
-                yield return path;
-            }
-        }
-        return new FolderPlaylist(filePath, supportedExtensions, Files, IsVisibleOnDisk);
+        HashSet<string>? restricted = null;
+        IEnumerable<string> Files(string folder) => BrowseFileOrder.EnumerateFiles(folder,
+            path => (restricted ??= new(StringComparer.OrdinalIgnoreCase)).Add(path), cancellation);
+        return new FolderPlaylist(filePath, supportedExtensions, Files, IsVisibleOnDisk) { _restricted = restricted };
     }
 
     /// <summary>
@@ -177,6 +178,27 @@ public sealed class FolderPlaylist
         {
             return false;
         }
+    }
+
+    /// <summary>자동 진행·반복 직전 워커에서 확인한다. 소실이 확실한 경우에만 목록에서 뺀다.</summary>
+    public static AutomaticPlaybackFile CheckAutomaticPlayback(string path, CancellationToken cancellation,
+        Func<string, FileAttributes>? readAttributes = null)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        AutomaticPlaybackFile result;
+        try
+        {
+            result = CloudFileAccess.IsLocalFile((readAttributes ?? File.GetAttributes)(path))
+                ? AutomaticPlaybackFile.Local : AutomaticPlaybackFile.Unavailable;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            result = AutomaticPlaybackFile.Missing;
+        }
+        catch { result = AutomaticPlaybackFile.Unavailable; }
+        cancellation.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>목록의 파일 수.</summary>

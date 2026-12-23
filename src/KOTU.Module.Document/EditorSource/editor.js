@@ -193,11 +193,10 @@ window.addEventListener('contextmenu', event => {
     editable: editable(), canUndo: model.canUndo(), canRedo: model.canRedo() });
 }, true);
 
-function handleHostMessage(event, queued = false) {
-  const data = event.data;
-  if (!data || data.epoch !== epoch) return;
-  if (data.kind === 'load' && !loaded && typeof data.text === 'string') {
-    if (data.text.includes('\r')) return;
+let loadAttempted = false;
+function loadDocument(data) {
+  try {
+    if (typeof data.text !== 'string' || data.text.includes('\r')) throw new Error('Invalid initial document.');
     readOnly = data.readOnly === true;
     model = monaco.editor.createModel(data.text, 'plaintext');
     model.setEOL(monaco.editor.EndOfLineSequence.LF);
@@ -244,15 +243,35 @@ function handleHostMessage(event, queued = false) {
       scheduleState();
     });
     editor.onDidScrollChange(scheduleState);
-    editor.onDidCompositionStart(() => { composing = true; flushState(); });
+    editor.onDidCompositionStart(() => {
+      // 조합이 취소되어도 이전 선택에 대한 초점·검색·메뉴 요청은 더 이상 유효하지 않다.
+      composing = true;
+      selectionGeneration++;
+      contextTicket = null;
+      flushState();
+    });
     editor.onDidCompositionEnd(() => { composing = false; flushState(); });
-    loaded = true;
     const layout = visuals.viewport();
     post({ kind: 'loaded', version: wireVersion(), text: model.getValue(monaco.editor.EndOfLinePreference.LF), width: layout.width, height: layout.height });
-    state();
+  } catch {
+    // 오류 내용이나 문서 데이터 없이 실패 사실만 전달한다. 호스트가 원래 본문을 복원한다.
+    post({ kind: 'load-failed' });
     return;
   }
-  if (!loaded) return;
+  loaded = true;
+  state();
+}
+
+function handleHostMessage(event, queued = false) {
+  const data = event.data;
+  if (!data || data.epoch !== epoch) return;
+  if (!loaded) {
+    if (data.kind === 'load' && !loadAttempted) {
+      loadAttempted = true;
+      loadDocument(data);
+    }
+    return;
+  }
   if (data.kind === 'edit-command') {
     if (contextTicket?.id === data.ticketId) { const expected = contextTicket; contextTicket = null; editor.focus(); editAction(data.action, expected); }
     return;
@@ -352,8 +371,9 @@ function handleHostMessage(event, queued = false) {
         if (Object.hasOwn(p, key)) options[key] = p[key];
       editor.updateOptions(options); updateReadOnly();
       if (p.visual) visuals.apply(p.visual);
-    } else if (data.kind === 'focus') editor.focus();
-    else throw new Error('Unknown editor command.');
+    } else if (data.kind === 'focus') {
+      if (!composing && data.payload?.selectionGeneration === selectionGeneration) editor.focus();
+    } else throw new Error('Unknown editor command.');
     response(data);
   } catch (error) { response(data, { error: error.message }); }
 }

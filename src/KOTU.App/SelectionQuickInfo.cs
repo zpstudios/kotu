@@ -1,5 +1,7 @@
 using KOTU.Core.Contracts;
 using KOTU.Core.Routing;
+using Windows.Storage;
+using Kind = KOTU.Core.Routing.BrowseInfoWarmup.Kind;
 
 namespace KOTU.App;
 
@@ -20,6 +22,53 @@ internal static class SelectionQuickInfo
     /// <summary>Worker-only: snapshot gate plus fresh attributes, then the existing module builder. Failures are safe rows.</summary>
     public static IReadOnlyList<ContentInfoItem> Build(ExplorerListing.Entry entry, CancellationToken cancellation) =>
         BrowseInfo.BuildVerified(entry, File.GetAttributes, BuildRichRows, BuildSafeRows, cancellation);
+
+    internal static Kind WarmKind(string name)
+    {
+        if (ExplorerListing.MatchesExtension(name, KOTU.Module.Audio.AudioModule.Extensions)) return Kind.Audio;
+        if (ExplorerListing.MatchesExtension(name, KOTU.Module.Video.VideoModule.Extensions)) return Kind.Video;
+        return Path.GetExtension(name).ToLowerInvariant() switch
+        {
+            ".txt" or ".md" or ".markdown" or ".log" or ".ini" or ".html" or ".htm" => Kind.Text,
+            ".pdf" => Kind.Pdf,
+            ".zip" => Kind.Zip,
+            _ => Kind.None,
+        };
+    }
+
+    /// <summary>워커 전용. 같은 모듈의 표시 행을 얻을 때만 캐시한다. 실패·빈 결과는 실제 선택에 맡긴다.</summary>
+    internal static IReadOnlyList<ContentInfoItem>? TryWarm(ExplorerListing.Entry entry, CancellationToken cancellation)
+    {
+        var type = WarmKind(entry.Name);
+        try
+        {
+            return BrowseInfoWarmup.ReadVerified(entry, type, Read, cancellation);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { cancellation.ThrowIfCancellationRequested(); return null; }
+
+        IReadOnlyList<ContentInfoItem>? Read(Func<bool> current)
+        {
+            Dictionary<string, object?> Batch(IReadOnlyList<string> keys)
+            {
+                var file = ShellFetch.WaitOrThrow(StorageFile.GetFileFromPathAsync(entry.Path), cancellation);
+                if (!current()) return [];
+                var values = ShellFetch.WaitOrThrow(file.Properties.RetrievePropertiesAsync(keys), cancellation);
+                var props = new Dictionary<string, object?>();
+                foreach (var pair in values) props[pair.Key] = pair.Value;
+                return props;
+            }
+            return type switch
+            {
+                Kind.Audio => KOTU.Module.Audio.AudioQuickInfo.BatchRows(Batch),
+                Kind.Video => KOTU.Module.Video.VideoQuickInfo.BatchRows(Batch),
+                Kind.Pdf => KOTU.Module.Document.DocumentQuickInfo.PdfBatchRows(Batch),
+                Kind.Text => KOTU.Module.Document.DocumentQuickInfo.SmallTextRows(entry.Path, cancellation),
+                Kind.Zip => KOTU.Module.Archive.ArchiveQuickInfo.SmallZipRows(entry.Path, cancellation),
+                _ => null,
+            };
+        }
+    }
 
     private static IReadOnlyList<ContentInfoItem> BuildRichRows(string path, Func<bool> recheck)
     {

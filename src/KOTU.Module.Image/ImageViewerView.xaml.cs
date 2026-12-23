@@ -779,9 +779,12 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
         {
             try
             {
-                image ??= await worker.Run(_ =>
-                    externalChange && ExplorerListing.IsCloudPlaceholder(File.GetAttributes(path))
-                        ? null : ReadImageFile(path));
+                // 직접 열기는 유지한다. 자동 갱신은 대기 전·후 목록과 요청 직전 속성을 모두 확인한다.
+                if (externalChange && _navigator?.BlocksAutomaticRead(path) == true) return null;
+                image ??= await worker.Run(ctx => externalChange
+                    ? CloudFileAccess.ReadLocal(path, Volatile.Read(ref _navigator)?.BlocksAutomaticRead(path) == true,
+                        ctx.Cancellation, () => ReadImageFile(path))
+                    : ReadImageFile(path));
                 if (image is null || sequence != _loadSequence) return null;
                 var bitmap = new BitmapImage();
                 using var stream = new MemoryStream(image.Data);
@@ -879,13 +882,13 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
     /// 화면은 절대 만지지 않는다 — 결과 소비는 LoadCurrentAsync의 캐시 조회 단방향뿐이다.
     /// 제외: 이미 캐시에 있는 경로(중복 디코드 방지), Magick 디코드 경로(psd — 표시가 다른
     /// 경로라 조회처가 없다), 클라우드 전용 placeholder(A175 — 내용을 읽는 순간 하이드레이션.
-    /// Navigator 엔트리에는 placeholder 정보가 없어 파일 Attributes로 판정한다 —
-    /// ExplorerListing.IsCloudPlaceholder 단일 원본 재사용. 속성 읽기는 하이드레이션을 유발하지
-    /// 않는다). 실패(디코드 예외·취소)는 조용히 캐시에서 걷어낸다(등재 확정 — 캐시에 안 남김).
+    /// 열거 시점에 차단한 경로는 건너뛰며 나머지는 워커가 속성을 다시 확인한다).
+    /// 실패(디코드 예외·취소)는 조용히 캐시에서 걷어낸다(등재 확정 — 캐시에 안 남김).
     /// 완료 후 재검증: 그새 항해가 진행돼 양옆이 아니게 됐으면 낡은 결과를 즉시 버린다.
     /// </summary>
     private async Task PreloadAsync(string path)
     {
+        if (_navigator?.BlocksAutomaticRead(path) == true) return;
         if (_preloadCache.Find(path) is not null) return;
         if (NeedsMagickDecode(path)) return;
         var task = _preloadCache.Queue(Worker, path, ReadImageFile);

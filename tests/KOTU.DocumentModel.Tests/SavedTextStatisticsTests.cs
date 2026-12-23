@@ -56,6 +56,20 @@ public class SavedTextStatisticsTests
     }
 
     [Fact]
+    public void Small_text_warmup_checks_handle_length_without_losing_regular_selection_rows()
+    {
+        const int budget = 512 * 1024;
+        using var stream = new CountingStream(new byte[budget + 1]);
+        Assert.Null(SavedTextStatistics.Read(stream, maxBytes: budget));
+        Assert.Equal(0, stream.BytesRead);
+        Assert.Equal(1, SavedTextStatistics.Read(stream)?.Lines);
+        using var small = new CountingStream(new byte[300_000]);
+        var warmed = SavedTextStatistics.Read(small, maxBytes: budget);
+        small.Position = 0;
+        Assert.Equal(SavedTextStatistics.Read(small), warmed);
+    }
+
+    [Fact]
     public void Cancellation_during_read_does_not_finish_or_count_remaining_bytes()
     {
         using var cancellation = new CancellationTokenSource();

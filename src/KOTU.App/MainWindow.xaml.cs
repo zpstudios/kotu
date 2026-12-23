@@ -258,6 +258,8 @@ public sealed partial class MainWindow : Window
         // A241: 목록 조립 완료(A192 FinishFill) 시 현재 폴더의 이미지 EXIF 프리페치 — 선택 즉시
         // 캐시 적중이 목적. 패널이 닫혀 있어도 데운다(캐시·무산 관리는 오버레이 몫).
         ListOverlay.FillCompleted += entries => InfoOverlay.PrefetchSelectionInfo(entries, ListOverlay.MetadataGeneration);
+        InfoOverlay.VisibleNeighbour = (key, offset) => ActiveExplorer?.VisibleInfoNeighbour(key, offset);
+        Closed += (_, _) => InfoOverlay.InvalidateSelectionSnapshot();
         // A93 드랍 규칙: 우측 인포 영역 드랍 = 그 파일 열기 — 콘텐츠가 없으면 OpenFile의
         // 라우터(A59)가 담당 모듈로 전환한 뒤 여는 기존 경로를 그대로 쓴다.
         // A354: OpenFile에 선택 매개변수(startPaused)가 붙으면서 메서드 그룹 대입 대신 람다로 —
@@ -1521,12 +1523,11 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// A346: 좌 리스트 표시 목록에서 <b>파일 항목만</b> 경로 순서 그대로 뽑는다 —
-    /// 모듈에 넘길 수 있는 형태(문자열 목록)로 좁히는 자리다(<see cref="IBrowseOrderConsumer"/>는
-    /// KOTU.Core에 있고 모듈은 셸을 참조하지 못하므로 ExplorerListing.Entry를 그대로 넘길 수 없다).
+    /// 문자열 목록에 자동 읽기 금지 표시를 보존한다. 직접 선택할 파일은 제외하지 않는다.
     /// 폴더 항목은 뷰 내부 ◀/▶ 항해 대상이 아니라서 뺀다.
     /// </summary>
     private static IReadOnlyList<string> BrowseFilesOf(IReadOnlyList<ExplorerListing.Entry> entries) =>
-        entries.Where(e => !e.IsFolder).Select(e => e.Path).ToList();
+        BrowseFileOrder.FromEntries(entries);
 
     private async void ShowModule(IModule module, OpenContext context, string title,
         bool preserveSidebarsOnClose = false)

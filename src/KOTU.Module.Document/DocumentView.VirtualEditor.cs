@@ -73,7 +73,13 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
                 _editorComposing = pane.Buffer.IsComposing;
                 if (wasComposing != _editorComposing)
                 {
-                    if (_editorComposing) { InvalidateTextSearch(); UpdateSearchPresentation(); }
+                    if (_editorComposing)
+                    {
+                        // 조합을 취소해 본문과 커서가 그대로여도 이전 창 복귀 요청은 되살리지 않는다.
+                        CancelReadyFocus();
+                        InvalidateTextSearch();
+                        UpdateSearchPresentation();
+                    }
                     else QueueTextSearch();
                 }
                 UpdateTextPosition();

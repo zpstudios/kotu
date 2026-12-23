@@ -32959,7 +32959,7 @@
       "format": "esm"
     },
     "editor.js": {
-      "bytes": 20688,
+      "bytes": 21346,
       "imports": [
         {
           "path": "node_modules/monaco-editor/esm/vs/editor/editor.main.js",
@@ -36151,10 +36151,10 @@
           "bytesInOutput": 6161
         },
         "editor.js": {
-          "bytesInOutput": 12039
+          "bytesInOutput": 12215
         }
       },
-      "bytes": 3901356
+      "bytes": 3901532
     },
     "../VirtualEditor/codicon.ttf": {
       "imports": [],

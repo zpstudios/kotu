@@ -1,4 +1,5 @@
 using KOTU.Core.Navigation;
+using KOTU.Core.Routing;
 using Xunit;
 
 namespace KOTU.Core.Tests;
@@ -31,6 +32,36 @@ public class FolderPlaylistTests : IDisposable
         new(currentFile, Exts, _ => folderFiles);
 
     private static string P(string name) => Path.Combine(Dir, name);
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0x40000, false)]
+    [InlineData(0x400000, false)]
+    [InlineData(0x1000, false)]
+    [InlineData(0x80, true)]
+    public void Listed_restriction_survives_navigation_until_local_reenumeration(int attributes, bool placeholder)
+    {
+        var first = new ExplorerListing.Entry(P("z.mp4"), "z.mp4", false, 12, default, default,
+            Attributes: FileAttributes.Normal);
+        var next = first with { Name = "a.mp4", Path = P("a.mp4"), Attributes = (FileAttributes)attributes,
+            IsPlaceholder = placeholder };
+        var folder = first with { Path = P("folder.mp4"), IsFolder = true };
+        var order = BrowseFileOrder.FromEntries([first, folder, next]);
+        var playlist = FolderPlaylist.FromOrdered(order, first.Path, Exts);
+        Assert.Equal(2, playlist.Count);
+        Assert.Equal(next.Path, playlist.PeekNext);
+        Assert.False(playlist.BlocksAutomaticRead(first.Path));
+        Assert.True(playlist.BlocksAutomaticRead(next.Path.ToUpperInvariant()));
+        Assert.True(playlist.MoveNext());
+        Assert.Equal(next.Path, playlist.Current);
+        Assert.True(playlist.BlocksAutomaticRead(playlist.Current!));
+
+        var local = next with { Attributes = FileAttributes.Archive | FileAttributes.ReparsePoint, IsPlaceholder = false };
+        var refreshed = BrowseFileOrder.FromEntries([first, local]);
+        Assert.Null(refreshed.Restricted);
+        Assert.False(FolderPlaylist.FromOrdered(refreshed, first.Path, Exts).BlocksAutomaticRead(next.Path));
+        Assert.True(playlist.BlocksAutomaticRead(next.Path));
+    }
 
     private string Make(string name)
     {

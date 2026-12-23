@@ -23,7 +23,7 @@ public sealed partial class OfficeTextView
             OfficeFindBar.SetLayout(BottomBar.ActualWidth, FilenameFilterSlot.Visibility == Visibility.Visible));
     }
 
-    private void UpdateOfficeSearchSource() => OfficeFindBar.SetSource(_closed ? null : _showPages
+    private void UpdateOfficeSearchSource() => OfficeFindBar.SetSource(_closed ? null : _showPages && _graphics is null
         ? _pages is { PageCount: > 0 } ? _pages : null
         : _preview is not null ? _textSearchSource : null);
 
@@ -71,6 +71,8 @@ public sealed partial class OfficeTextView
 
     private void RevealTextMatch(PageSearchHit hit)
     {
+        // 도표 값과 생략된 도형 안의 글자도 기존 검색 위치를 그대로 사용한다.
+        if (_showPages && _graphics is not null) SetView(false);
         int low = 0, high = _textChunks.Count;
         while (low < high)
         {
@@ -127,6 +129,10 @@ public sealed partial class OfficeTextView
             owner._textSearchHit = null;
             owner.RefreshTextHighlights();
         }
-        public void FocusDocument() => owner.TextList.Focus(FocusState.Programmatic);
+        public void FocusDocument()
+        {
+            if (owner._showPages) owner._graphics?.Focus();
+            else owner.TextList.Focus(FocusState.Programmatic);
+        }
     }
 }

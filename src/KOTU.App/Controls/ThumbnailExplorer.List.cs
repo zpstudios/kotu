@@ -270,6 +270,24 @@ public sealed partial class ThumbnailExplorer
         return IsLoaded;
     }
 
+    // S1/S4 공용. 가상화가 실체화한 화면 밖 버퍼나 다른 표면의 선택은 예열하지 않는다.
+    internal BrowseInfoWarmup.Visible? VisibleInfoNeighbour(BrowseInfoKey selected, int offset)
+    {
+        if (!IsVisibleSurface() || _anchorScrollIntermediate || ColumnSession is not { } session ||
+            session.MetadataGeneration != selected.Generation || !session.IsDisplayingFolder(CurrentFolder) ||
+            _presentationScroll is not { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } viewport ||
+            ActiveItems.SelectedIndex < 0 || SelectedEntry is not { } anchor ||
+            BrowseInfoKey.From(anchor, selected.Generation) != selected) return null;
+        var index = ActiveItems.SelectedIndex + offset;
+        if (index < 0 || index >= ActiveItems.Items.Count ||
+            ActiveItems.ContainerFromIndex(index) is not SelectorItem { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } item ||
+            item.Visibility != Visibility.Visible || VmOf(item) is not { } vm ||
+            !ReferenceEquals(ActiveItems.Items[index], vm) || vm.Requests.Token.IsCancellationRequested) return null;
+        var bounds = item.TransformToVisual(viewport).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
+        return bounds.Bottom > 0 && bounds.Top < viewport.ActualHeight && bounds.Right > 0 && bounds.Left < viewport.ActualWidth
+            ? new(vm.Entry, vm.Requests.Token) : null;
+    }
+
     private (string? Path, bool Parent) CaptureAnchor() =>
         TryCaptureAnchor(out var anchor) ? (anchor.Path, anchor.Parent) : (null, false);
 
