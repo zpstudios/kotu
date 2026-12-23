@@ -20,7 +20,9 @@
 
 [공식 v0.442.17](https://github.com/zpstudios/kotu/releases/tag/v0.442.17) 제품 `a30512b3dc4d23af90638b9940da557009de698f`의 [build](https://github.com/zpstudios/kotu/actions/runs/51256452104)와 [release](https://github.com/zpstudios/kotu/actions/runs/51256452154)는 각각 8그룹 1,863시험을 통과했다(`official-ci.json`). 네이티브 엔진을 새로 빌드했고 release에서 Standalone과 배포 패키지를 검증했다. `official-release/verification.json`에 태그·최신·본문·자산 8개, Full·Delta·Setup과 피드 3개 해시 대조를 기록했다. Full 다운로드는 시간 초과 후 재시도했다. Portable과 Standalone은 배포 메타데이터만 대조했다.
 
-`official-before-active-0.jpg`의 v0.442.16 하드웨어 창을 정상 종료할 때 x 1935→1289, y 750→745 두 키가 바뀌었다. `official-close-KOTU-before.json`·`official-close-KOTU-after.json`에 보존했으며 사용자의 이동·화면 환경·앱 원인 중 어느 것인지 단정하지 않는다. [보호 백업](#protected-material)과 이전 보호 자료 38개를 대조하고 공식 Setup으로 교체했다. `installed-release-after-start.json`에서 파일 1,188개·도우미 두 경로, 시작 오류 로그 없음, 단일 정식 프로세스, 종료 직후 대비 설정 52개 중 update.lastCheckedAt만 변경, 기하 다섯 키 유지를 확인했다. `official-accessibility.json`에 CPU·GPU·RAM·Storage가 있다. 활성화와 모니터 캡처 실패(0x80070005·0x80070057)로 새 정식 화면의 실제 렌더링은 확인하지 못했다.
+`official-before-active-0.jpg`의 v0.442.16 하드웨어 창을 정상 종료할 때 x 1935→1289, y 750→745 두 키가 바뀌었다. `official-close-KOTU-before.json`·`official-close-KOTU-after.json`에 보존했으며 사용자의 이동·화면 환경·앱 원인 중 어느 것인지 단정하지 않는다. [보호 백업](#protected-material)과 이전 보호 자료 38개를 대조하고 공식 Setup으로 교체했다. `installed-release-after-start.json`에서 파일 1,188개·도우미 두 경로, 시작 오류 로그 없음, 단일 정식 프로세스, 종료 직후 대비 설정 52개 중 update.lastCheckedAt만 변경, 기하 다섯 키 유지를 확인했다. `official-accessibility.json`에 CPU·GPU·RAM·Storage가 있다. 설치 직후에는 창 활성화와 모니터 캡처가 실패했다(0x80070005·0x80070057).
+
+사용자가 원격 데스크톱에 다시 연결한 뒤 정식 코투의 최종 화면 확인을 요청했다. 설치 직후와 실행 경로·버전·제품 커밋·PID·시작 시각이 같은 창에서 약 5초 간격으로 촬영한 `official-reconnected-0.jpg`와 `official-reconnected-live-0.jpg`를 대조했다. 하드웨어 화면의 성능 그래프가 갱신됐고 오른쪽 시스템 정보와 하단 상태 표시줄이 보였다. 오류 창과 시작 오류 로그는 없었다. 정식·검수판 설정 해시는 설치 검증 때와 같았다. `checkpoint.json`의 Official.VisualConfirmation에 검수 결과를 기록했다.
 
 <a id="a455-a456-official"></a>
 ### A455·A456 정식 앱 후속 화면 검수
