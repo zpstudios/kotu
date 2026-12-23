@@ -662,23 +662,27 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private static Windows.Graphics.RectInt32 ClampToWorkArea(Windows.Graphics.RectInt32 rect)
     {
-        const int MinVisible = 48; // 타이틀바를 잡을 수 있는 최소 노출(물리 px)
+        static WindowPlacement Pixels(Windows.Graphics.RectInt32 r) => new(r.X, r.Y, r.Width, r.Height);
+
+        // 가장 가까운 화면에 제목 표시줄이 보이면 디스플레이 목록을 조회하지 않는다.
+        static IEnumerable<WindowPlacement> WorkAreas()
+        {
+            foreach (var display in Microsoft.UI.Windowing.DisplayArea.FindAll())
+                yield return Pixels(display.WorkArea);
+        }
+
         try
         {
             var area = Microsoft.UI.Windowing.DisplayArea.GetFromRect(
                     rect, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest)
                 ?? Microsoft.UI.Windowing.DisplayArea.Primary;
             if (area is null) return rect; // 디스플레이 정보를 못 얻으면 무보정
-            var wa = area.WorkArea;
-
-            var overlapW = Math.Min(rect.X + rect.Width, wa.X + wa.Width) - Math.Max(rect.X, wa.X);
-            var titleVisible = rect.Y >= wa.Y && rect.Y <= wa.Y + wa.Height - MinVisible;
-            if (overlapW >= MinVisible && titleVisible) return rect;
-
-            // 창이 WorkArea보다 크면 Math.Max가 상한을 원점으로 눌러 좌상단 기준이 된다
-            var x = Math.Clamp(rect.X, wa.X, Math.Max(wa.X, wa.X + wa.Width - rect.Width));
-            var y = Math.Clamp(rect.Y, wa.Y, Math.Max(wa.Y, wa.Y + wa.Height - rect.Height));
-            return new Windows.Graphics.RectInt32(x, y, rect.Width, rect.Height);
+            var nearest = Pixels(area.WorkArea);
+            var saved = Pixels(rect);
+            WindowPlacement restored;
+            try { restored = saved.Restore(nearest, WorkAreas()); }
+            catch { restored = saved.Restore(nearest, []); } // 디스플레이 전환 중이면 기존 단일 영역으로 보정
+            return new Windows.Graphics.RectInt32(restored.X, restored.Y, restored.Width, restored.Height);
         }
         catch
         {

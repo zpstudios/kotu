@@ -142,6 +142,22 @@ public sealed class FolderPlaylist
     public static FolderPlaylist Create(string filePath, IReadOnlyCollection<string> supportedExtensions) =>
         new(filePath, supportedExtensions, Directory.EnumerateFiles, IsVisibleOnDisk);
 
+    /// <summary>뷰의 폴더 전환 시 이전 목록의 열거와 추가 속성 조회를 중단한다.</summary>
+    public static FolderPlaylist Scan(string filePath, IReadOnlyCollection<string> supportedExtensions,
+        CancellationToken cancellation)
+    {
+        IEnumerable<string> Files(string folder)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            foreach (var path in Directory.EnumerateFiles(folder))
+            {
+                cancellation.ThrowIfCancellationRequested();
+                yield return path;
+            }
+        }
+        return new FolderPlaylist(filePath, supportedExtensions, Files, IsVisibleOnDisk);
+    }
+
     /// <summary>
     /// 목록에 넣을 파일인지 = 숨김·시스템이 아닌지. 판정식은 만들지 않고
     /// 표시 정책의 단일 원본 <see cref="ExplorerListing.ShouldShow"/>에 위임한다(설계 §1.3).

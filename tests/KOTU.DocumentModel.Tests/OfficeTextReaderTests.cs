@@ -38,7 +38,82 @@ public sealed class OfficeTextReaderTests
     public void OdpShowsSlideNamesAndTextButNeverExternalObjects()
     {
         using var file = Odf("presentation", "<draw:page draw:name='Title'><draw:frame><draw:text-box><text:p>Slide text</text:p></draw:text-box><draw:object xmlns:xlink='http://www.w3.org/1999/xlink' xlink:href='file:///private'/></draw:frame></draw:page>");
-        Assert.Contains("[Slide: Title]\nSlide text", OfficeTextReader.Read(file, ".odp").Text);
+        Assert.Contains("[Slide 1: Title]\nSlide text", OfficeTextReader.Read(file, ".odp").Text);
+    }
+
+    [Fact]
+    public void OdpDistinguishesDuplicateSlideNamesAndKeepsEmptySlides()
+    {
+        using var file = Odf("presentation", "<draw:page draw:name='A'/><draw:page draw:name='A'><text:p>한글</text:p></draw:page><draw:page/>");
+        var result = OfficeTextReader.Read(file, ".odp");
+        Assert.Equal(3, result.PageStarts.Count);
+        Assert.StartsWith("[Slide 1: A]", result.Text[result.PageStarts[0]..]);
+        Assert.StartsWith("[Slide 2: A]\n한글", result.Text[result.PageStarts[1]..]);
+        Assert.Equal("[Slide 3]", result.Text[result.PageStarts[2]..]);
+    }
+
+    [Fact]
+    public void OdtRetainsStoredBreaksInsideAndBetweenParagraphsOnly()
+    {
+        using var file = Odf("text", "<text:p>First<text:span><text:soft-page-break/>Second</text:span></text:p><text:soft-page-break/><text:p>Third</text:p>");
+        var result = OfficeTextReader.Read(file, ".odt");
+        Assert.Equal(3, result.PageStarts.Count);
+        Assert.StartsWith("[Page 1]\nFirst", result.Text);
+        Assert.StartsWith("[Page 2]\nSecond", result.Text[result.PageStarts[1]..]);
+        Assert.Equal("[Page 3]\nThird", result.Text[result.PageStarts[2]..]);
+        using var plain = Odf("text", "<text:p>One</text:p>");
+        Assert.Empty(OfficeTextReader.Read(plain, ".odt").PageStarts);
+    }
+
+    [Fact]
+    public void OdsBlankParagraphUsesSavedFormulaResultWithoutCopyingFormulaCode()
+    {
+        using var file = Odf("spreadsheet", "<table:table><table:table-row><table:table-cell table:formula='unsafe()' office:value='42'><text:p/></table:table-cell><table:table-cell table:formula='unsafe()'/><table:table-cell table:formula='unsafe()' office:value='88'><text:p>formatted</text:p></table:table-cell></table:table-row></table:table>");
+        var result = OfficeTextReader.Read(file, ".ods");
+        Assert.Contains("42\t[Formula without a saved result]\tformatted", result.Text);
+        Assert.DoesNotContain("unsafe", result.Text);
+        Assert.DoesNotContain("88", result.Text);
+    }
+
+    [Theory]
+    [InlineData("./Object 1", true)]
+    [InlineData("Object%201/", true)]
+    [InlineData("../Object 1", false)]
+    [InlineData("file:///Object 1", false)]
+    [InlineData("https://example.invalid/Object 1", false)]
+    public void OdtReadsOnlyManifestedLocalChartTitlesAndSavedTableData(string href, bool expected)
+    {
+        var frame = $"<draw:frame><draw:object xmlns:xlink='http://www.w3.org/1999/xlink' xlink:href='{href}'/></draw:frame>";
+        var manifest = Manifest.Replace("/>", "><manifest:file-entry manifest:full-path='Object 1/' manifest:media-type='application/vnd.oasis.opendocument.chart'/></manifest:manifest>");
+        using var file = Package(("mimetype", "application/vnd.oasis.opendocument.text"), ("META-INF/manifest.xml", manifest),
+            ("content.xml", $"<office:document-content {OdfNamespaces}><office:body><office:text><text:p>Before{frame}{frame}After</text:p></office:text></office:body></office:document-content>"),
+            ("Object 1/content.xml", $"<office:document-content {OdfNamespaces} xmlns:chart='urn:oasis:names:tc:opendocument:xmlns:chart:1.0'><office:body><office:chart><chart:chart><chart:title><text:p>Sales</text:p></chart:title><table:table><table:table-row><table:table-cell office:value='42'/></table:table-row></table:table></chart:chart></office:chart></office:body></office:document-content>"));
+        var result = OfficeTextReader.Read(file, ".odt");
+        Assert.Equal(expected ? 1 : 0, result.Text.Split("[Chart]\nSales").Length - 1);
+        Assert.Equal(expected, result.Text.Contains("42", StringComparison.Ordinal));
+        Assert.StartsWith("Before", result.Text);
+        Assert.EndsWith("After", result.Text);
+    }
+
+    [Fact]
+    public void UnsupportedOptionalChartCompressionPreservesTheDocumentBody()
+    {
+        const string chart = "Object 1/content.xml";
+        var manifest = Manifest.Replace("/>", "><manifest:file-entry manifest:full-path='Object 1/' manifest:media-type='application/vnd.oasis.opendocument.chart'/></manifest:manifest>");
+        using var package = Package(("mimetype", "application/vnd.oasis.opendocument.text"), ("META-INF/manifest.xml", manifest),
+            ("content.xml", $"<office:document-content {OdfNamespaces}><office:body><office:text><text:p>Before<draw:frame><draw:object xmlns:xlink='http://www.w3.org/1999/xlink' xlink:href='./Object 1'/></draw:frame>After</text:p></office:text></office:body></office:document-content>"),
+            (chart, "<chart/>"));
+        var bytes = package.ToArray();
+        var filename = Encoding.ASCII.GetBytes(chart);
+        var local = bytes.AsSpan().IndexOf(filename) - 30;
+        var central = bytes.AsSpan().LastIndexOf(filename) - 46;
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(local)));
+        Assert.Equal(0x02014b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(central)));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(local + 8), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(central + 10), ushort.MaxValue);
+        using var file = new MemoryStream(bytes);
+        var result = OfficeTextReader.Read(file, ".odt");
+        Assert.Equal("Before\n[Chart data unavailable]\nAfter", result.Text);
     }
 
     [Fact]

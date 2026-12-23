@@ -27,6 +27,42 @@ public sealed class ExplorerReuseTests
         entry => new Item(entry), item => item.Requests.Dispose());
 
     [Fact]
+    public void Reapplying_ten_thousand_identical_rows_has_no_row_sized_scratch_collections()
+    {
+        var entries = Enumerable.Range(0, 10_000).Select(i => Entry($"{i}.jpg")).ToArray();
+        var items = new InitialBatchCollection<Item>();
+        Apply(items, entries);
+        var notifications = 0;
+        items.CollectionChanged += (_, _) => notifications++;
+        Apply(items, entries); // warm up delegates and request tokens
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = Apply(items, entries);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal((entries.Length, 0, 0), result);
+        Assert.Equal(0, notifications);
+        Assert.True(allocated < entries.Length * IntPtr.Size, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void Same_length_with_a_cancelled_request_or_a_new_generation_still_replaces_that_row()
+    {
+        var entries = new[] { Entry("a.jpg"), Entry("b.jpg"), Entry("c.jpg") };
+        var items = new ObservableCollection<Item>();
+        Apply(items, entries);
+        var old = items.ToArray();
+        old[2].Requests.Dispose();
+        Assert.Equal((2, 1, 1), Apply(items, entries));
+        Assert.NotSame(old[2], items[2]);
+        var replacement = items[2];
+        entries[1] = entries[1] with { };
+        Assert.Equal((2, 1, 1), Apply(items, entries));
+        Assert.Same(old[0], items[0]);
+        Assert.NotSame(old[1], items[1]);
+        Assert.True(old[1].Requests.Token.IsCancellationRequested);
+        Assert.Same(replacement, items[2]);
+    }
+
+    [Fact]
     public void Unchanged_case_insensitive_path_reuses_entry_but_changed_name_is_a_rename()
     {
         var old = Entry("a.txt");

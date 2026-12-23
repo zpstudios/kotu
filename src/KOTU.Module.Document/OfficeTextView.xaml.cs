@@ -38,7 +38,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
         FileNameText.Text = Path.GetFileName(path);
         _textNotice = Path.GetExtension(path).Equals(".hwp", StringComparison.OrdinalIgnoreCase)
             ? string.Empty
-            : "Text preview. Original layout, images, charts and formulas are not rendered. Tables are flattened; reading order may differ. Export to PDF for the original appearance.";
+            : "Text preview. Tables are flattened. Page breaks, chart data and reading order may differ. Formulas show saved results only. Export to PDF for the original layout and graphics.";
         Loaded += OnLoaded;
         Unloaded += (_, _) =>
         {
@@ -70,7 +70,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
             var result = await _worker.Run(_ =>
             {
                 var (preview, source) = OfficeTextReader.ReadForDisplay(_path, _cancel.Token);
-                return (Preview: preview, Source: source, Chunks: Chunk(preview.Text));
+                return (Preview: preview, Source: source, Chunks: Chunk(preview));
             }, _cancel.Token);
             if (_closed) return;
             _preview = result.Preview;
@@ -142,13 +142,18 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
     }
 
     // 한 개의 거대한 TextBox 대입 대신 짧은 문자열 목록을 가상화한다.
-    private static IReadOnlyList<OfficeTextChunk> Chunk(string text)
+    private static IReadOnlyList<OfficeTextChunk> Chunk(OfficeTextPreview preview)
     {
         var result = new List<OfficeTextChunk>();
+        var text = preview.Text;
+        var boundary = 0;
         for (var start = 0; start < text.Length;)
         {
-            var length = Math.Min(2048, text.Length - start);
-            if (start + length < text.Length)
+            // 새 페이지와 슬라이드는 독립된 행에서 시작하되 검색·복사 위치는 본문과 동일하다.
+            while (boundary < preview.PageStarts.Count && preview.PageStarts[boundary] <= start) boundary++;
+            var end = boundary < preview.PageStarts.Count ? preview.PageStarts[boundary] : text.Length;
+            var length = Math.Min(2048, end - start);
+            if (start + length < end)
             {
                 var line = text.LastIndexOf('\n', start + length - 1, length);
                 if (line >= start) length = line - start + 1;

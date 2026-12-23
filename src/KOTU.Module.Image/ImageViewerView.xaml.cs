@@ -188,7 +188,7 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
     /// </summary>
     private sealed record LoadedImage(byte[] Data, uint Width, uint Height,
         string Size, string Kind, string Exif, ApngImage? Animation);
-    private readonly Dictionary<string, Task<LoadedImage?>> _preloadCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ImagePreloadCache<LoadedImage> _preloadCache = new();
     private ImageFileWatch? _fileWatch;
     private string? _displayedPath;
     private bool _refreshPending;
@@ -225,9 +225,9 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
             _fileWatch = null;
             _displayedPath = null;
             _refreshPending = false;
+            _preloadCache.Clear(); // A194 — 뷰 언로드 = 선읽기 캐시 무효화(대형 바이트를 붙들지 않는다)
             _worker?.Dispose(); // 진행 중 작업은 워커가 마저 끝내고 스레드 종료
             _worker = null;
-            _preloadCache.Clear(); // A194 — 뷰 언로드 = 선읽기 캐시 무효화(대형 바이트를 붙들지 않는다)
             _printBytes = null;    // A211 — 인쇄 재료도 같은 이유로 놓는다(뷰가 내려가면 인쇄 대상도 없다)
         };
 
@@ -312,6 +312,7 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
         StopAnimation();
         var seq = ++_openSeq;
         _loadSequence++;
+        _preloadCache.Clear(); // 새 폴더의 스캔이 폐기한 이웃 읽기 뒤에서 기다리지 않게 한다.
         _imageLoading = true;
         _copyReady = false;
         UpdateImageCopyMenuState();
@@ -353,7 +354,7 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
             navigator = ImageFolderNavigator.FromOrdered(_browseFiles, path);
 
         _navigator = navigator;
-        _preloadCache.Clear(); // A194 — 파일·폴더 전환 = 옛 목록 기준의 선읽기 캐시 무효화
+        _preloadCache.Clear(); // 스캔 중 기존 목록에서 추가된 요청이 있으면 함께 버린다.
         PlaceholderText.Visibility = Visibility.Collapsed;
         // A348: 이 경로는 CurrentPathChanged를 쏘지 않는다 — 셸이 연 파일이라 셸의 기준 경로는
         // 이미 그 파일이다(뷰 내부 항해만이 셸 몰래 파일을 옮긴다). 로드가 끝나면 ContentOpened가
@@ -661,6 +662,9 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
     private async Task LoadCurrentAsync(bool externalChange = false)
     {
         var path = _navigator?.Current;
+        // 새 표시가 기다리기 전에 이전 방향의 불필요한 읽기를 큐에서 취소한다.
+        // 이제 표시 대상으로 승격된 이웃은 같은 Task를 기다릴 수 있게 유지한다.
+        PrunePreloadCache(path);
         var preserveView = externalChange && path is not null &&
             string.Equals(path, _displayedPath, StringComparison.OrdinalIgnoreCase);
         if (!preserveView)
@@ -762,7 +766,7 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
     {
         var worker = Worker;
         LoadedImage? image = null;
-        if (!externalChange && _preloadCache.TryGetValue(path, out var preloaded))
+        if (!externalChange && _preloadCache.Find(path) is { } preloaded)
         {
             try { image = await preloaded; }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -882,15 +886,15 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
     /// </summary>
     private async Task PreloadAsync(string path)
     {
-        if (_preloadCache.ContainsKey(path)) return;
+        if (_preloadCache.Find(path) is not null) return;
         if (NeedsMagickDecode(path)) return;
-        var task = Worker.Run(ctx => CloudFileAccess.ReadLocal(path, false, ctx.Cancellation, () => ReadImageFile(path)));
-        _preloadCache[path] = task;
+        var task = _preloadCache.Queue(Worker, path, ReadImageFile);
         try
         {
             if (await task is not null)
             {
-                PrunePreloadCache();
+                if (ReferenceEquals(_preloadCache.Find(path), task))
+                    PrunePreloadCache(_imageLoading ? _navigator?.Current : null);
                 return;
             }
         }
@@ -898,13 +902,13 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
         {
             // A failed background read must not prevent an explicit open.
         }
-        if (_preloadCache.TryGetValue(path, out var stored) && ReferenceEquals(stored, task))
+        if (ReferenceEquals(_preloadCache.Find(path), task))
             _preloadCache.Remove(path);
     }
 
     /// <summary>양옆(PeekNext·PeekPrevious)이 아닌 캐시 항목을 전부 버린다 — 진행 중 Task도 함께
     /// (결과는 도착해도 담기지 않는다). 항해 불능 상태(목록 없음)면 전부 버린다.</summary>
-    private void PrunePreloadCache()
+    private void PrunePreloadCache(string? displaying = null)
     {
         if (_preloadCache.Count == 0) return;
         if (_navigator is not { } nav || nav.Current is null)
@@ -915,7 +919,8 @@ public sealed partial class ImageViewerView : UserControl, IContentStateSource, 
         var next = nav.PeekNext;
         var previous = nav.PeekPrevious;
         foreach (var stale in _preloadCache.Keys
-                     .Where(k => !string.Equals(k, next, StringComparison.OrdinalIgnoreCase) &&
+                     .Where(k => !string.Equals(k, displaying, StringComparison.OrdinalIgnoreCase) &&
+                                 !string.Equals(k, next, StringComparison.OrdinalIgnoreCase) &&
                                  !string.Equals(k, previous, StringComparison.OrdinalIgnoreCase))
                      .ToList())
             _preloadCache.Remove(stale);

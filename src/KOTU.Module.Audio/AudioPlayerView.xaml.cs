@@ -154,12 +154,13 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
     /// </summary>
     public async Task<IReadOnlyList<ContentInfoItem>?> GetContentInfoAsync()
     {
-        if (_filePath is not { } path) return null;
+        if (_tornDown || _filePath is not { } path) return null;
+        var request = _workers.Info.Begin();
 
         IReadOnlyList<ContentInfoItem> rows;
         try
         {
-            rows = await Worker.Run(_ => AudioQuickInfo.BuildRows(path));
+            rows = await _workers.QueryAsync(_ => AudioQuickInfo.BuildRows(path), request);
         }
         catch
         {
@@ -167,7 +168,7 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
         }
         // 항해가 빨라 그새 다른 곡으로 넘어갔으면 버린다 — 오버레이도 seq로 거르지만(A200)
         // 여기서 한 번 더 끊어 낡은 결과가 새 파일 화면에 닿을 길을 남기지 않는다.
-        if (_filePath != path) return null;
+        if (_tornDown || request.IsCancellationRequested || _filePath != path) return null;
         return FillFromPlayer(rows);
     }
 
@@ -307,10 +308,10 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
     private string _outputDeviceId;       // 현재 출력 장치 ID("" = 시스템 기본)
     private readonly MenuFlyoutSubItem _outputMenu = new() { Text = "Output device" };
     private readonly MenuFlyoutSubItem _inputMenu = new() { Text = "Input device" };
-    private ModuleWorker? _worker; // libvlc 생성·해제 전용(A42) — 뷰별 분리
+    private readonly MediaWorkers _workers = new("KOTU audio");
 
     /// <summary>지연 생성. 이 뷰는 Unloaded가 곧 최종 해체(_tornDown)라 재생성될 일은 없다.</summary>
-    private ModuleWorker Worker => _worker ??= new ModuleWorker("KOTU audio worker");
+    private ModuleWorker Worker => _workers.Playback;
 
     // ---------- 비주얼라이저 스타일 상태 (A268) ----------
     // 재생 표면의 libvlc 시각화(visual 플러그인) 스타일. 시각화는 인스턴스 옵션 전용이라
@@ -767,22 +768,22 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
             return;
         }
 
+        var request = _workers.Playlist.Begin();
         FolderPlaylist list;
         try
         {
-            list = await Worker.Run(_ => FolderPlaylist.Create(file, AudioModule.Extensions));
+            list = await _workers.QueryAsync(ctx =>
+                FolderPlaylist.Scan(file, AudioModule.Extensions, ctx.Cancellation), request);
         }
         catch
         {
             return; // 목록 생성 실패가 재생을 방해하면 안 된다(libvlc 부수 작업과 같은 규칙)
         }
 
-        if (_tornDown || file != _filePath) return; // 그새 다른 파일로 전환됨
+        if (_tornDown || request.IsCancellationRequested || file != _filePath) return;
 
-        // A349 두 시점 검사(A346 관용구): 워커를 기다리는 동안 셸의 SetBrowseOrder가 도착했을 수
-        // 있다. 그 시점에는 _playlist가 아직 null이라 SetBrowseOrder 쪽 "갈아 끼우기"가 무동작이었다 —
-        // 여기서 폴더를 다시 대조해 주입 목록을 채택한다. 빠뜨리면 탐색기에서 연 첫 파일만
-        // 옛(자체 열거) 순서가 되고, 그 뒤 정렬을 건드려야 고쳐지는 증상이 된다.
+        // 같은 폴더의 표시 순서가 먼저 도착하면 SetBrowseOrder가 자체 열거를 취소한다.
+        // 화면 순서를 최우선으로 적용하는 기존 최종 대조도 유지한다.
         _playlist = SameFolder(_browseFolder, Path.GetDirectoryName(file))
             ? FolderPlaylist.FromOrdered(_browseFiles, file, AudioModule.Extensions)
             : list;
@@ -804,6 +805,7 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
         if (_filePath is not { } current || IsSampleTrack(current)) return;
         if (!SameFolder(folder, Path.GetDirectoryName(current))) return;
 
+        _workers.Playlist.Cancel();
         _playlist = FolderPlaylist.FromOrdered(files, current, AudioModule.Extensions);
         UpdateNeighborButtons();
         // A348: 여기서는 CurrentPathChanged를 쏘지 않는다 — 목록만 갈아 끼웠을 뿐
@@ -1006,6 +1008,7 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
         }
 
         var openSequence = ++_openSequence;
+        _workers.CancelQueries();
         _filePath = path;
         _startPaused = false; // A354: 복원 파일이 열리지 못한 채 다른 파일로 넘어가면 여기서 소멸시킨다
                               // (복원 진입은 생성자뿐이라 이 경로가 그 깃발을 세우는 일은 없다)
@@ -1074,7 +1077,7 @@ public sealed partial class AudioPlayerView : UserControl, ISettingsSnapshotSour
 
         // 마지막 해제 작업까지 큐에 넣었으니 워커를 닫는다(남은 작업은 워커가 마저 실행).
         // null로 되돌리지 않는다 — 해체된 뷰에서 게터가 새 워커를 만들면 스레드가 샌다.
-        _worker?.Dispose();
+        _workers.Dispose();
     }
 
     // ---------- 플레이어 이벤트 (백그라운드 스레드 → 디스패치) ----------

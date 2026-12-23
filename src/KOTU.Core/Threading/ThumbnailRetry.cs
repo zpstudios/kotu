@@ -39,6 +39,7 @@ public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? cl
     private readonly object _sync = new();
     private readonly Dictionary<string, State> _paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private bool _registrationClosed;
     internal sealed class State
     {
         public int Active, Used;
@@ -67,7 +68,13 @@ public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? cl
         {
             if (!_paths.TryGetValue(path, out var state))
             {
-                if (automatic || _paths.Count >= capacity) return null;
+                if (automatic || _registrationClosed) return null;
+                if (_paths.Count >= capacity)
+                {
+                    // 미등록 일반 요청은 취소·시간 초과를 추적할 수 없다. 뒤에 자리가 나도 다시 허용하지 않는다.
+                    _registrationClosed = true;
+                    return null;
+                }
                 _paths.Add(path, state = new State());
             }
             if (automatic)
@@ -77,15 +84,21 @@ public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? cl
                 state.Used++;
             }
             state.Active++;
-            return new Attempt(this, state);
+            return new Attempt(this, path, state);
         }
     }
 
     public sealed class Attempt : IDisposable
     {
         private readonly ThumbnailRetryRegistry _owner;
+        private readonly string _path;
         private State? _state;
-        internal Attempt(ThumbnailRetryRegistry owner, State state) { _owner = owner; _state = state; }
+        internal Attempt(ThumbnailRetryRegistry owner, string path, State state)
+        {
+            _owner = owner;
+            _path = path;
+            _state = state;
+        }
         public void Complete(ThumbnailOutcome outcome, bool audioFailed = false)
         {
             lock (_owner._sync)
@@ -101,6 +114,11 @@ public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? cl
                 else if (state.Used > 0)
                     state.NextAllowed = _owner._clock.GetUtcNow() + TimeSpan.FromSeconds(8);
                 state.Active--;
+                // 일반 성공만으로 장시간 사용 뒤 새 경로의 회복을 막지 않는다.
+                // 다른 표면의 활성 요청, 이전 miss, 소진 예산과 차단 이력은 계속 보존한다.
+                if (outcome == ThumbnailOutcome.Available && state.Active == 0 &&
+                    !state.Eligible && !state.Blocked && state.Used == 0)
+                    _owner._paths.Remove(_path);
                 _state = null;
             }
         }

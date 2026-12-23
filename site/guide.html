@@ -263,7 +263,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        app language. The editor has no font-family selector. Editor text and Markdown code no longer use
        a fixed-width font, so character alignment and wrapping can differ. Icons and formatting supplied
        by a document, such as a PDF or HWP file, keep their own appearance.</p>
-    <span class="asof">AS OF v0.442.16</span>
+    <span class="asof">AS OF v0.442.17</span>
   </div>
 </section>
 
@@ -693,6 +693,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
               <code>.hwpx</code>, <code>.odt</code>, <code>.ods</code> and <code>.odp</code> files.
               <strong>Copy text</strong> copies the displayed paragraphs and table-cell text.
               <code>A−</code> and <code>A+</code> change the text size.</li>
+          <li>OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.</li>
           <li>HWP 3.x and encrypted, DRM-protected or distribution-only documents are not supported. Very large
               text previews stop at 200,000 characters. KOTU reads these files offline.</li>
           <li>The HWP format notice appears in <strong>Settings → About</strong>. This product was developed by referring to Hancom's public HWP document file specification.<br>

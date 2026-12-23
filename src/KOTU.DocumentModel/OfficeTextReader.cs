@@ -9,7 +9,10 @@ namespace KOTU.DocumentModel;
 
 // 본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 // This product was developed by referring to Hancom's public HWP document file specification.
-public sealed record OfficeTextPreview(string Format, string Text, bool Truncated);
+public sealed record OfficeTextPreview(string Format, string Text, bool Truncated)
+{
+    public IReadOnlyList<int> PageStarts { get; init; } = [];
+}
 
 /// <summary>오피스 파일의 오프라인 본문 미리보기. 페이지 레이아웃 렌더러나 편집기가 아니다.</summary>
 public static class OfficeTextReader
@@ -22,6 +25,7 @@ public static class OfficeTextReader
     private const string TextNs = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private const string Hp = "http://www.hancom.co.kr/hwpml/2011/paragraph";
     private const string Opf = "http://www.idpf.org/2007/opf/";
 
@@ -53,8 +57,15 @@ public static class OfficeTextReader
             else ReadPackage(bytes, extension, output, cancellation);
         }
         catch (PreviewLimitException) { output.Truncated = true; }
+        catch (PackageExpansionException) { throw Invalid("A package part exceeds its declared size."); }
         // 보호 여부를 검사한 바로 그 스냅샷만 조판기에 건넨다. 경로를 다시 열면 검사 이후 파일이 바뀔 수 있다.
-        var preview = new OfficeTextPreview(extension[1..].ToUpperInvariant(), output.ToString().Trim(), output.Truncated);
+        var text = output.ToString();
+        var prefix = text.Length - text.AsSpan().TrimStart().Length;
+        var preview = new OfficeTextPreview(extension[1..].ToUpperInvariant(), text.Trim(), output.Truncated)
+        {
+            PageStarts = output.PageStarts.Where(offset => offset >= prefix && offset < text.Length)
+                .Select(offset => offset - prefix).ToArray()
+        };
         return (preview, extension == ".hwp" ? bytes : null);
     }
 
@@ -123,17 +134,64 @@ public static class OfficeTextReader
         var content = Xml(Part("content.xml"), cancel);
         var body = content.Root?.Element(XName.Get("body", Office))?.Element(XName.Get(kind, Office));
         if (body is null) throw Invalid("Missing OpenDocument body.");
-        WalkOdf(body, output);
+        var charts = manifest.Descendants(manifestNs + "file-entry")
+            .Where(entry => (string?)entry.Attribute(manifestNs + "media-type") == "application/vnd.oasis.opendocument.chart")
+            .Select(entry => (string?)entry.Attribute(manifestNs + "full-path"))
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        if (kind == "text" && body.Descendants(XName.Get("soft-page-break", TextNs)).Any())
+        {
+            output.WriterPages = true;
+            output.StartPage();
+        }
+        WalkOdf(body, output, WriteChart);
         return;
+
+        void WriteChart(XElement obj)
+        {
+            // 패키지 안의 차트 디렉터리만 읽는다. 파일 경로·URL 해석이나 외부 데이터 조회는 하지 않는다.
+            var href = (string?)obj.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"));
+            if (string.IsNullOrEmpty(href)) return;
+            if (href.StartsWith("./", StringComparison.Ordinal)) href = href[2..];
+            href = href.TrimEnd('/').Replace("%20", " ", StringComparison.Ordinal);
+            if (href is "" or "." or ".." || href.IndexOfAny(['/', '\\', ':', '%', '?', '#']) >= 0 ||
+                !charts.Contains(href + "/")) return;
+            var part = href + "/content.xml";
+            if (!entries.TryGetValue(part, out var entry) || !visited.Add(part)) return;
+            if (entry.Length > MaxPartBytes || entry.Length > MaxFileBytes - readTotal)
+            {
+                output.Add("\n[Chart exceeds preview limit]\n");
+                return;
+            }
+            XDocument document;
+            try { document = Xml(Part(part), cancel); }
+            catch (Exception ex) when (ex is XmlException or InvalidDataException)
+            {
+                // 손상된 선택 개체 때문에 기존에 읽을 수 있던 본문까지 사라지지 않게 한다.
+                output.Add("\n[Chart data unavailable]\n");
+                return;
+            }
+            XNamespace office = Office;
+            var chart = document.Root?.Element(office + "body")?.Element(office + "chart")
+                ?.Element(XName.Get("chart", Chart));
+            if (chart is null) return;
+            output.Add("\n[Chart]\n");
+            foreach (var child in chart.Elements())
+                if (child.Name == XName.Get("title", Chart) || child.Name == XName.Get("subtitle", Chart)
+                    || child.Name == XName.Get("table", Table))
+                    WalkOdf(child, output, null);
+        }
 
         byte[] Part(string name, int limit = MaxPartBytes)
         {
             if (!entries.TryGetValue(name, out var entry)) throw Invalid("Missing package part: " + name);
             if (entry.Length > limit) throw Invalid("A document part exceeds the preview limit.");
-            using var source = entry.Open();
-            var data = ReadBounded(source, limit, cancel);
-            readTotal += data.Length;
+            // 압축 해제가 도중에 실패해도 선언된 크기를 환불하지 않는다. 실제 확장은 이 크기까지만 허용한다.
+            readTotal += entry.Length;
             if (readTotal > MaxFileBytes) throw Invalid("The expanded document text exceeds the preview limit.");
+            using var source = entry.Open();
+            var data = ReadWithinLimit(source, (int)entry.Length, cancel) ?? throw new PackageExpansionException();
+            if (data.Length != entry.Length) throw Invalid("Incomplete package part.");
             return data;
         }
     }
@@ -160,7 +218,7 @@ public static class OfficeTextReader
         return document;
     }
 
-    private static void WalkOdf(XElement element, PreviewText output)
+    private static void WalkOdf(XElement element, PreviewText output, Action<XElement>? writeChart)
     {
         output.Check();
         var ns = element.Name.NamespaceName;
@@ -168,22 +226,31 @@ public static class OfficeTextReader
         if ((ns == Office && name is "scripts" or "annotation") || (ns == TextNs && name is "tracked-changes" or "deletion")) return;
         if (ns == TextNs && name is "p" or "h")
         {
-            OdfInline(element, output);
+            OdfInline(element, output, writeChart);
             output.Add("\n");
             return;
         }
         if (ns == Table && name == "table") output.Add("\n[" + ((string?)element.Attribute(XName.Get("name", Table)) ?? "Table") + "]\n");
-        if (ns == Draw && name == "page") output.Add("\n[Slide: " + ((string?)element.Attribute(XName.Get("name", Draw)) ?? "Slide") + "]\n");
+        if (ns == Draw && name == "object") { writeChart?.Invoke(element); return; }
+        if (ns == Draw && name == "page" && writeChart is not null) output.StartPage((string?)element.Attribute(XName.Get("name", Draw)) ?? "");
+        if (ns == TextNs && name == "soft-page-break" && output.WriterPages && writeChart is not null) output.StartPage();
         var start = output.Length;
-        foreach (var child in element.Elements()) WalkOdf(child, output);
+        foreach (var child in element.Elements()) WalkOdf(child, output, writeChart);
         if (ns == Table && name is "table-cell" or "covered-table-cell")
         {
-            if (output.Length == start)
-                output.Add((string?)element.Attribute(XName.Get("string-value", Office))
+            if (output.Length == start || string.IsNullOrWhiteSpace(output.Slice(start)))
+            {
+                var value = (string?)element.Attribute(XName.Get("string-value", Office))
                     ?? (string?)element.Attribute(XName.Get("value", Office))
                     ?? (string?)element.Attribute(XName.Get("date-value", Office))
                     ?? (string?)element.Attribute(XName.Get("time-value", Office))
-                    ?? (string?)element.Attribute(XName.Get("boolean-value", Office)) ?? "");
+                    ?? (string?)element.Attribute(XName.Get("boolean-value", Office));
+                if (value is not null || element.Attribute(XName.Get("formula", Table)) is not null)
+                {
+                    output.Rewind(start);
+                    output.Add(value ?? "[Formula without a saved result]");
+                }
+            }
             output.Add("\t");
             Repeat(element, "number-columns-repeated", start, output);
         }
@@ -206,13 +273,15 @@ public static class OfficeTextReader
         for (var i = 1; i < count; i++) output.Add(text);
     }
 
-    private static void OdfInline(XElement element, PreviewText output)
+    private static void OdfInline(XElement element, PreviewText output, Action<XElement>? writeChart)
     {
         foreach (var node in element.Nodes())
         {
             output.Check();
             if (node is XText text) { output.Add(text.Value); continue; }
             if (node is not XElement child) continue;
+            if (child.Name == XName.Get("frame", Draw) && writeChart is not null)
+                foreach (var obj in child.Elements(XName.Get("object", Draw))) writeChart(obj);
             if (child.Name.NamespaceName != TextNs) continue;
             switch (child.Name.LocalName)
             {
@@ -226,7 +295,10 @@ public static class OfficeTextReader
                 case "tab": output.Add("\t"); break;
                 case "line-break": output.Add("\n"); break;
                 case "note": case "p": case "h": break;
-                default: OdfInline(child, output); break;
+                case "soft-page-break":
+                    if (output.WriterPages && writeChart is not null) output.StartPage();
+                    break;
+                default: OdfInline(child, output, writeChart); break;
             }
         }
     }
@@ -349,15 +421,18 @@ public static class OfficeTextReader
     }
 
     private static byte[] ReadBounded(Stream stream, int limit, CancellationToken cancel)
+        => ReadWithinLimit(stream, limit, cancel) ?? throw Invalid("The expanded document part exceeds the preview size limit.");
+
+    private static byte[]? ReadWithinLimit(Stream stream, int limit, CancellationToken cancel)
     {
-        if (stream.CanSeek && stream.Length - stream.Position > limit) throw Invalid("The document exceeds the preview size limit.");
+        if (stream.CanSeek && stream.Length - stream.Position > limit) return null;
         using var result = new MemoryStream();
         var buffer = new byte[81920];
         int read;
         while ((read = stream.Read(buffer, 0, Math.Min(buffer.Length, limit - (int)result.Length + 1))) != 0)
         {
             cancel.ThrowIfCancellationRequested();
-            if (result.Length + read > limit) throw Invalid("The expanded document part exceeds the preview size limit.");
+            if (result.Length + read > limit) return null;
             result.Write(buffer, 0, read);
         }
         cancel.ThrowIfCancellationRequested();
@@ -365,12 +440,25 @@ public static class OfficeTextReader
     }
 
     private static InvalidDataException Invalid(string message) => new(message);
+    private sealed class PackageExpansionException : Exception;
     private sealed class PreviewLimitException : Exception;
     private sealed class PreviewText(CancellationToken cancel)
     {
         private readonly StringBuilder _text = new();
         public bool Truncated { get; set; }
         public int Length => _text.Length;
+        public bool WriterPages { get; set; }
+        public List<int> PageStarts { get; } = [];
+        public void StartPage(string? slide = null)
+        {
+            if (Length > 0) Add("\n");
+            PageStarts.Add(Length);
+            Add(slide is null ? $"[Page {PageStarts.Count}]\n" : $"[Slide {PageStarts.Count}");
+            if (slide is null) return;
+            if (!string.IsNullOrWhiteSpace(slide)) { Add(": "); Add(slide); }
+            Add("]\n");
+        }
+        public void Rewind(int start) => _text.Length = start;
         public void Check() => cancel.ThrowIfCancellationRequested();
         public void Add(string value)
         {

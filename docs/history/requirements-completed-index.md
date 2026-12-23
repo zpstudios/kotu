@@ -466,6 +466,7 @@
 | <a id="a456"></a>A456 | 완료 | [압축 화면](../features/compression/archive-multiselect.md) · [v0.442.9 검증·설치](evidence-index.md#a456-archive-header) · [정식 화면](evidence-index.md#a455-a456-official) | 2026-12-21 “파일 1개를 가지고 있는 압축 파일을 연 상태인데, 압축파일이 열려있다는 사실이 직관적으로 와닿지 않네.” 한 파일이 든 ZIP 목록 화면을 첨부했다. |
 | <a id="a457"></a>A457 | 완료 | [보호 기준](../features/explorer/request-time-cloud-guard-A399.md) · [검증](evidence-index.md#a457-cloud-access) | 2026-12-22 “차례대로 1,2,3,4 수행해.” 1번은 [후보40](#candidate-40) OneDrive 자동 접근 점검과 수정, 2번은 [A458](#a458), 3번은 [A447](#a447) 텍스트 열기 지연 개선, 4번은 [A455](#a455)·[A456](#a456) 정식 화면 검수 보완을 선택했다. |
 | <a id="a458"></a>A458 | 완료 | [목록 갱신](../features/explorer/entry-reuse-A399.md) · [전후 측정](evidence-index.md#a458-large-directory) | [순차 선택](#a457) 2번. [후보41](#candidate-41)의 스트리밍 열거와 가벼운 항목 표현을 검토해 수만 개 규모의 폴더 첫 표시를 앞당긴다. |
+| <a id="a459"></a>A459 | 완료 | [검증 범위와 한계](evidence-index.md#a459-sequence) | 2026-12-23 “순서대로 다 실행.”으로 직전 제안 1~5번을 선택했다. [A399](#a399) OneDrive, [후보13](#candidate-13) 탐색기, [A442](#a442) 창 위치·배율, [후보36](#candidate-36) 미디어, [A45](#a45) 오피스 문서 순서다. |
 
 
 <a id="candidate-results"></a>
@@ -487,7 +488,7 @@
 | <a id="candidate-10"></a>10 | 재현 안 함 | H/W 모드 2 빈 화면의 옛 경로는 A305 구조에 없음. 재현 시 새 등록. | L3696–3701 |
 | <a id="candidate-11"></a>11 | 소진 A345 | 좌 리스트·타일 수동 전량 생성은 가상화로 대체. | L3703 |
 | <a id="candidate-12"></a>12 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-12) | L3704 |
-| <a id="candidate-13"></a>13 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-13) | L3705 |
+| <a id="candidate-13"></a>13 | 소진 A459 | [기존 병렬 상한·대량 목록 재사용과 이웃 선읽기 취소](#a459) | L3705 |
 | <a id="candidate-14"></a>14 | 소진 A195 | 컨텍스트 메뉴 레지스트리 등록 워커 이관. 설정 JSON 저장 후보 39와 다른 축. | L3706, L3840–3842 |
 | <a id="candidate-15"></a>15 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-15) | L3709–3717 |
 | <a id="candidate-16"></a>16 | 소진 A444 | 선택한 우클릭 메뉴형의 배포·설치를 완료했다. [A444](#a444) | L3718 |
@@ -510,7 +511,7 @@
 | <a id="candidate-33"></a>33 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-33) | L3768–3778 |
 | <a id="candidate-34"></a>34 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-34) | L3779–3787 |
 | <a id="candidate-35"></a>35 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-35) | L3788–3803 |
-| <a id="candidate-36"></a>36 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-36) | L3804–3813 |
+| <a id="candidate-36"></a>36 | 소진 A459 | [재생 중 폴더 스캔·정보 조회 대기 비교와 분리](#a459) | L3804–3813 |
 | <a id="candidate-37"></a>37 | 열림 | [남은 일](../REQUIREMENTS.md#candidate-37) | L3814–3822 |
 | <a id="candidate-38"></a>38 | A420 완료 | 이미지·오디오·영상 정보 패널의 크기 표기를 탐색기의 B/KB/MB/GB 기준으로 통일했다. [버전별 변경](../RELEASE-v0.431.1.md) | L3823–3830 |
 | <a id="candidate-39"></a>39 | 소진 A386 | 탐색의 동기 UI 저장은 v0.387.0 비동기 직렬 저장·최신 대기 병합·정상 종료 최종 저장으로 해소됐다. 현 소스·시험 재대조와 관측 한계는 [설정 저장](../verification/ui-worker-audit-A386.md#settings-persistence)을 따른다. | L3831–3842 |

@@ -1,6 +1,6 @@
 # KOTU 요구사항 — 실제 남은 일
 
-개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A458**, 마지막 후보 번호는 **44**이다.
+개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A459**, 마지막 후보 번호는 **44**이다.
 
 <a id="open-work"></a>
 ## 열린 작업과 보류
@@ -12,7 +12,7 @@
 | <a id="a439"></a>A439 | 보류 | 조사 | 12월 3일 선택·12월 11일 1번 재선택한 메뉴·버튼·전환 지연 조사다. 첫 Archive·선택 복원·Loaded 전후 트리 비용과 반복 High를 분리하며 r12/r11 비용 이동량·호출 삭제 효과는 미확정이다. r22는 손실·같은 QPC 상충으로 인과 미확정, r23은 관리자 요청 취소 오류로 수집 미시작이다. 12월 13일 사용자 요청으로 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 실제 DPI·기하·앱 배율·트리·순서·캐시·외부 활동과 조작/무간섭 구간을 구분하고 실제 대기·수명·손실을 검증한다. r18 비교 부적격·r19 실패·r20 독립 스택 미연결, 실제 DLL/태그·원시 수명·버전·스택/키 귀속·CSwitch 규약 한계와 r15 taint를 유지한다. 승인창 주체/방법·r13/r14 실패·r23 취소 원인은 미확정이다. 비재현을 해결로 세거나 배율·스킨·CPU·UIA 인과를 임의 귀속하지 않는다. 수리 때 치수·선택·초점·앵커·이름 변경·원본 호출·캐시0.25를 보존한다. `baseline-menu-r1` 종료는 재현 시 조작·WER/덤프로 조사한다. | [원요구·제품 수리](features/shell/design-library-A427.md#a439) · [현재 실측·미확정 범위](features/shell/design-library-A427.md#a439-current-latency) · [검수 경계](DEVICE-CHECKS.md#a439) · [다음 행동](HANDOVER.md) |
 | <a id="a447"></a>A447 | 조사 | 조사 | 열기→본문 표시·입력 지연을 조사한다. 사용자 시험 1~2초와 20초 제보 간 관계·원인·VS Code 비교는 미확인이다. p07 후속·p08 첫 WebView의 가시 전환 호출 구간은 확보했으나 정확한 최초 픽셀과 입력 가능 시각은 미확정이다. [v0.442.12 실측](history/evidence-index.md#a447-text-speed)은 숨김 실행 후 활성화 시 한글·영문 모두 클릭 전 Enter 반영이 미확인이었다. 이후 [초기화·초점](history/evidence-index.md#a447-editor-start)을 수리했다. [본문](history/evidence-index.md#a447-editor-return)·[검색란](history/evidence-index.md#a447-search-return)의 복귀 뒤 첫 키와 [복귀 직후 수리·최초 입력 시각](history/evidence-index.md#a447-input-probe)을 구분한다. 실제 한글 조합 중 복귀는 미확인이다. 없는 제3자 원본을 다시 요구하지 않는다. 창·프로세스·캡처 조건이 다르면 전체 개선율을 단정하거나 내부 응답·늦은 입력 성공을 최초 가시/입력 완료로 세지 않는다. p05 첫 12만 줄 WebView 준비 이상값 원인은 미확정이다. 도구 판독과 원본 픽셀 대조는 [검수 경계](DEVICE-CHECKS.md#a447)를 따른다. A439·기존 입력/스크롤 개선과 같은 원인으로 묶지 않는다. | [원요구·제보](history/requirements-completed-index.md#a447) · [근거](history/evidence-index.md#a447-text-open) |
 | <a id="a19"></a>A19 | 미착수 | 결정 | H/W 랭킹 제출의 서버·전송·개인정보 범위와 제출 정책을 정한다. 장기 후보이며 착수는 별도 선택한다. | [A19](history/requirements-completed-index.md#a19) |
-| <a id="a45"></a>A45 | 부분 | 개발 | 다른 형식의 페이지 보기와 차트·수식 호환성을 검토·구현한다. 한글 원본 정밀 비교는 검수에서 관리하며 원본 편집·저장·인쇄와 암호·DRM·배포용 HWP/HWP 3.x는 지원 범위 밖이다. | [지원 범위](features/editor/office-text-preview-A45.md) |
+| <a id="a45"></a>A45 | 부분 | 개발 | ODT 저장 경계·ODP 슬라이드 번호, 내장 차트 텍스트·저장 수식 결과를 지원한다. 다른 형식의 원본 페이지 조판과 차트 그래픽·수식 호환성은 추가 검토한다. 한글 원본 정밀 비교는 검수에서 관리하며 원본 편집·저장·인쇄와 암호·DRM·배포용 HWP/HWP 3.x는 지원 범위 밖이다. | [지원 범위](features/editor/office-text-preview-A45.md) |
 | <a id="a115"></a>A115 | 보류 | 개발 | 네이티브 TextBox 커서 색 변경은 API 제약으로 보류한다. 기본 편집기 커서의 설치본 가독성 확인은 검수 문서에서 관리한다. | [구현 결과](history/requirements-completed-index.md#a115) · [검수](DEVICE-CHECKS.md#editor) |
 | <a id="a363"></a>A363 | 백로그 | 결정 | 광고 서버·분석 기능의 데이터 수집 범위, 서버·도구·일정과 착수 여부를 정한다. | [A363](history/requirements-completed-index.md#a363) |
 | <a id="a380"></a>A380 | 조사 | 조사 | All Readable 전환 중 원인 불명 종료. 새 재현의 전환 순서·현재/회전 로그·WER/덤프로 원인을 좁힌다. 파일 경로·내용·예외 메시지를 진단 로그에 추가하지 않는다. [다중 창·F11 시험](history/evidence-index.md#a380-switch-probe)은 기본 경로 2회와 내부 목록 직접 열기 2회 모두 종료 미재현. 당시 원인 스택은 미확인이다. | [제보·진단 경계](history/requirements-completed-index.md#a380) |
@@ -34,7 +34,6 @@
 | <a id="candidate-6"></a>6 | 결정 대기 | 결정 | 영상·오디오·H/W 드라이브 줄. 사용자 선택 전 추가하지 않음. |
 | <a id="candidate-7"></a>7 | 결정 대기 | 결정 | 페이지·탐색 조작의 버튼화. 현재 A349 등과 범위 재대조. |
 | <a id="candidate-12"></a>12 | 대조 후 판단 | 조사 | 마크다운 렌더 트리 분할. A193 완료 범위와 남은 대형 입력을 대조. |
-| <a id="candidate-13"></a>13 | 대조 후 판단 | 조사 | 썸네일·상세의 상한 병렬화/이미지 이웃 선읽기. A194·A200 등 후속 범위와 대조. |
 | <a id="candidate-15"></a>15 | 부분 | 조사 | 창 모드 확대·커서 숨김의 남은 범위와 오디오 pause 부상 계약을 확인한다. |
 | <a id="candidate-18"></a>18 | 결정 대기 | 결정 | 우측 정보 패널 드롭을 모듈 기준 라우팅과 맞출지. |
 | <a id="candidate-20"></a>20 | 대조 후 판단 | 조사 | 마크다운 렌더 줌·편집 중 실시간 미리보기·키보드 스크롤. A401 도입 범위와 분리. |
@@ -46,7 +45,6 @@
 | <a id="candidate-33"></a>33 | 성능 후보 | 조사 | 정보 예열을 이미지 외 오디오·영상·문서·압축으로 확대할 이득과 썸네일 작업 예산을 실측. |
 | <a id="candidate-34"></a>34 | 재현 필요 | 조사 | libvlc EQ 열거 실패 후 Off만 남는 경우 재시도. 정상 빈 배열 가능성도 구분. |
 | <a id="candidate-35"></a>35 | 주석 감사 후보 | 조사 | ‘다음 EOF부터 정상’ 가정은 다음 사건이 보장되는지 확인. 동작 수리와 낡은 주석을 구분. |
-| <a id="candidate-36"></a>36 | 실측 필요 | 조사 | 오디오/영상 재생 워커와 폴더 스캔·정보 조회 직렬 병목. 조회 분리 전에 체감/타이밍 측정. |
 | <a id="candidate-37"></a>37 | 재확인 | 조사 | EnsurePlaylist 스캔 실패→null 이후 재시도 없는 경로. A330 목록 루프와 자동 다음곡을 구분. |
 
 ## 이전 주소 호환

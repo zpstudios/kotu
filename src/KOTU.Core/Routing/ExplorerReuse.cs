@@ -34,7 +34,19 @@ public static class ExplorerReuse
             empty.FillInitial(initial);
             return (0, initial.Length, 0);
         }
-        var previous = new Dictionary<ExplorerListing.Entry, T>(ReferenceEqualityComparer.Instance);
+        // 같은 세대의 목록이 다시 전달되면 행 수에 비례하는 임시 사전·집합이 필요 없다.
+        // 값만 같은 새 Entry와 취소된 VM은 반드시 아래의 교체 경로로 보낸다.
+        if (target.Count == entries.Count)
+        {
+            var i = 0;
+            for (; i < entries.Count; i++)
+            {
+                var current = target[i];
+                if (!isAlive(current) || !ReferenceEquals(entryOf(current), entries[i])) break;
+            }
+            if (i == entries.Count) return (i, 0, 0);
+        }
+        var previous = new Dictionary<ExplorerListing.Entry, T>(target.Count, ReferenceEqualityComparer.Instance);
         foreach (var item in target)
             if (isAlive(item)) previous.Add(entryOf(item), item);
         var desired = new List<T>(entries.Count);
@@ -49,14 +61,16 @@ public static class ExplorerReuse
         foreach (var item in target)
             if (!alive.Contains(item)) invalidate(item);
         var removed = target.Count - reused;
-        Apply(target, desired);
+        Apply(target, desired, alive);
         return (reused, desired.Count - reused, removed);
     }
 
     /// <summary>Reset 없이 삭제·삽입·이동한다. 동일 참조 항목은 통지도 컨테이너 교체도 필요 없다.</summary>
     public static void Apply<T>(ObservableCollection<T> target, IReadOnlyList<T> desired) where T : class
+        => Apply(target, desired, new HashSet<T>(desired, ReferenceEqualityComparer.Instance));
+
+    private static void Apply<T>(ObservableCollection<T> target, IReadOnlyList<T> desired, HashSet<T> alive) where T : class
     {
-        var alive = new HashSet<T>(desired, ReferenceEqualityComparer.Instance);
         var retained = new HashSet<T>(target, ReferenceEqualityComparer.Instance);
         // 일반적인 같은 위치 파일 변경은 Replace 한 번으로 끝낸다. 뒤 행을 밀지 않는다.
         if (target.Count == desired.Count && Enumerable.Range(0, target.Count).All(i =>

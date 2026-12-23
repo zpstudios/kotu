@@ -153,6 +153,62 @@ public class ThumbnailRetryTests
     }
 
     [Fact]
+    public void Successful_previews_do_not_starve_later_cloud_cache_recovery()
+    {
+        var clock = new Clock();
+        var registry = new ThumbnailRetryRegistry(clock: clock);
+        for (var i = 0; i < 5000; i++)
+        {
+            using var ordinary = registry.Begin($"local-{i}.png", false);
+            Assert.NotNull(ordinary);
+            ordinary.Complete(ThumbnailOutcome.Available);
+        }
+
+        var candidate = new ThumbnailRetryCandidate(registry, "online.jpg", clock);
+        using var first = registry.Begin("online.jpg", false);
+        Assert.NotNull(first);
+        first.Complete(ThumbnailOutcome.CacheMiss);
+        candidate.Observe(ThumbnailOutcome.CacheMiss);
+        Assert.Equal(TimeSpan.FromSeconds(2), candidate.Remaining(true, false, true));
+        clock.Advance(2);
+        using var retry = registry.Begin("ONLINE.jpg", true);
+        Assert.NotNull(retry);
+        retry.Complete(ThumbnailOutcome.Available);
+        Assert.Equal((1, 0, false), registry.Inspect("online.jpg"));
+    }
+
+    [Fact]
+    public void Success_cannot_forget_a_concurrent_probe_or_another_surfaces_miss()
+    {
+        var clock = new Clock();
+        var registry = new ThumbnailRetryRegistry(1, clock);
+        using var slow = registry.Begin("photo", false);
+        Assert.NotNull(slow);
+        registry.Begin("PHOTO", false)!.Complete(ThumbnailOutcome.Available);
+        Assert.Equal((0, 1, false), registry.Inspect("photo"));
+        slow.Complete(ThumbnailOutcome.IconFallback);
+        registry.Begin("PHOTO", false)!.Complete(ThumbnailOutcome.Available);
+        clock.Advance(2);
+        using var retry = registry.Begin("photo", true);
+        Assert.NotNull(retry);
+        retry.Complete(ThumbnailOutcome.CacheMiss);
+        Assert.Equal((1, 0, false), registry.Inspect("PHOTO"));
+    }
+
+    [Fact]
+    public void Untracked_ordinary_request_stays_ineligible_after_temporary_slots_are_released()
+    {
+        var registry = new ThumbnailRetryRegistry(1);
+        using var slow = registry.Begin("slow", false);
+        Assert.NotNull(slow);
+        Assert.Null(registry.Begin("untracked", false));
+        slow.Complete(ThumbnailOutcome.Available);
+        Assert.Null(registry.Inspect("slow"));
+        Assert.Null(registry.Begin("UNTRACKED", false));
+        Assert.Null(registry.Begin("untracked", true));
+    }
+
+    [Fact]
     public void Registry_capacity_does_not_evict_or_refund_and_ordinary_requests_remain_possible()
     {
         var clock = new Clock();

@@ -18,14 +18,16 @@ The text reader validates the file and passes the same in-memory bytes to the pa
 
 The [renderer test](../../../eng/Test-HwpRenderer.mjs) opens two public documents. In `pagedefs.hwp` it checks portrait and landscape A4 page sizes and the text on each page. In `sample-5017.hwp` it checks table borders and cell text on the first page, Korean text on the second page, and the original JPEG and PNG embedded in the corresponding pages. These checks cover four pages. Visual comparison with the source application on representative user documents remains open.
 
-## Text preview (v0.374.0)
+## Text preview (v0.374.0, updated in v0.442.17)
 
 The Document module and All Readable can open `.hwp`, `.hwpx`, `.odt`, `.ods` and
 `.odp` as **read-only text previews**. The screen explicitly labels the result as
-a preview and explains that original layout, images, charts and formulas are not
-rendered. Copy text copies only the displayed preview. Text size controls and
+a preview. Original layout, images and chart graphics are not
+rendered. Copy text copies the displayed preview, including any page and slide markers. Text size controls and
 virtualized, selectable text support reading long results. No save or print
 contract is exposed for these binary/package formats.
+
+OpenDocument previews can include titles, subtitles and saved tables from embedded charts registered in the package manifest. The reader ignores external data sources and never evaluates formulas. Saved results may be out of date. [Verification](../../history/evidence-index.md#a459-sequence)
 
 For documents that require the exact pagination of the authoring application,
 its PDF export can also be opened in KOTU.
@@ -34,9 +36,9 @@ its PDF export can also be opened in KOTU.
 |---|---|---|
 | HWP | HWP 5.x `BodyText/SectionN` paragraph text, compressed or uncompressed; table-cell paragraphs appear in storage order | HWP 3.x, encrypted, DRM and distribution-only documents rejected; shape/style records ignored; old Hangul private-use characters retained without conversion |
 | HWPX | Sections in OPF spine order; paragraph/run text, including nested table paragraphs | Header/style/image objects ignored; table geometry and original reading order not reconstructed |
-| ODT | Body headings, paragraphs, basic inline spaces/tabs/line breaks, links as plain text, table-cell text | No original styling or pagination; notes, annotations, tracked deletions and embedded graphical text in paragraph frames may be omitted |
-| ODS | Sheet names, cell text or cached typed values, repeated populated rows/cells | No formula evaluation, cell geometry, charts or formatting; repeated entirely empty ranges collapsed |
-| ODP | Slide names and text boxes | No slide layout, notes, images, animations or transitions |
+| ODT | Body headings, paragraphs, numbered sections at recorded soft page breaks, basic inline spaces/tabs/line breaks, links as plain text, table-cell text | No original styling or pagination; notes, annotations, tracked deletions and embedded graphical text in paragraph frames may be omitted |
+| ODS | Sheet names, cell text or cached typed values, missing formula result notice, repeated populated rows/cells | No formula evaluation, cell geometry, chart graphics or formatting; repeated entirely empty ranges collapsed |
+| ODP | Slide numbers, names and text boxes | No slide layout, notes, images, animations or transitions |
 
 Missing text and object-only documents show an explicit empty-preview message.
 Truncation at 200,000 characters is visible in the notice and also applies to

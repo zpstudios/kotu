@@ -105,12 +105,13 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
     /// </summary>
     public async Task<IReadOnlyList<ContentInfoItem>?> GetContentInfoAsync()
     {
-        if (_filePath is not { } path) return null;
+        if (_tornDown || _filePath is not { } path) return null;
+        var request = _workers.Info.Begin();
 
         IReadOnlyList<ContentInfoItem> rows;
         try
         {
-            rows = await Worker.Run(_ => VideoQuickInfo.BuildRows(path));
+            rows = await _workers.QueryAsync(_ => VideoQuickInfo.BuildRows(path), request);
         }
         catch
         {
@@ -118,7 +119,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         }
         // 항해가 빨라 그새 다른 영상으로 넘어갔으면 버린다 — 오버레이도 seq로 거르지만(A200)
         // 여기서 한 번 더 끊어 낡은 결과가 새 파일 화면에 닿을 길을 남기지 않는다.
-        if (_filePath != path) return null;
+        if (_tornDown || request.IsCancellationRequested || _filePath != path) return null;
         return FillFromPlayer(rows);
     }
 
@@ -276,10 +277,10 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
 
     private DispatcherTimer? _startOverlayTimer;
     private DispatcherTimer? _feedbackTimer; // A13: 전체화면 조작 피드백 칩
-    private ModuleWorker? _worker; // libvlc 생성·해제/자막 탐지·변환 전용(A42) — 뷰별 분리
+    private readonly MediaWorkers _workers = new("KOTU video");
 
     /// <summary>지연 생성. 이 뷰는 Unloaded가 곧 최종 해체(_tornDown)라 재생성될 일은 없다.</summary>
-    private ModuleWorker Worker => _worker ??= new ModuleWorker("KOTU video worker");
+    private ModuleWorker Worker => _workers.Playback;
 
     // ---------- A11(v0.211.0) → A255(v0.255.0) 재생 목록 루프 상태 (설계 docs/A11-playlist-design.md §3) ----------
     // A255(2026-08-27 사용자 확정): 구 2축(Loop list 체크 × Repeat this file 라디오 — 우선순위
@@ -639,23 +640,22 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
             return;
         }
 
+        var request = _workers.Playlist.Begin();
         FolderPlaylist list;
         try
         {
-            list = await Worker.Run(_ => FolderPlaylist.Create(file, VideoModule.Extensions));
+            list = await _workers.QueryAsync(ctx =>
+                FolderPlaylist.Scan(file, VideoModule.Extensions, ctx.Cancellation), request);
         }
         catch
         {
             return; // 목록 생성 실패가 재생을 방해하면 안 된다(자막 탐지와 같은 규칙)
         }
 
-        if (_tornDown || file != _filePath) return; // 그새 다른 파일로 전환됨
+        if (_tornDown || request.IsCancellationRequested || file != _filePath) return;
 
-        // A349 두 시점 검사(A346 OpenPath 관용구 그대로): 워커를 기다리는 동안 셸의
-        // SetBrowseOrder가 도착했을 수 있다. 그 시점에는 _playlist가 아직 null이라 SetBrowseOrder
-        // 쪽 "갈아 끼우기"가 무동작이었다 — 여기서 폴더를 다시 대조해 주입 목록을 채택한다.
-        // 빠뜨리면 탐색기에서 연 첫 파일만 옛(자체 열거) 순서가 되고, 그 뒤 정렬을 건드려야
-        // 고쳐지는 증상이 된다.
+        // 같은 폴더의 표시 순서가 먼저 도착하면 SetBrowseOrder가 자체 열거를 취소한다.
+        // 화면 순서를 최우선으로 적용하는 기존 최종 대조도 유지한다.
         _playlist = SameFolder(_browseFolder, Path.GetDirectoryName(file))
             ? FolderPlaylist.FromOrdered(_browseFiles, file, VideoModule.Extensions)
             : list;
@@ -677,6 +677,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
         if (_filePath is not { } current || IsTestClip(current)) return;
         if (!SameFolder(folder, Path.GetDirectoryName(current))) return;
 
+        _workers.Playlist.Cancel();
         _playlist = FolderPlaylist.FromOrdered(files, current, VideoModule.Extensions);
         UpdateNeighborButtons();
         // A348: 여기서는 CurrentPathChanged를 쏘지 않는다 — 목록만 갈아 끼웠을 뿐
@@ -910,6 +911,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
             catch { /* 저장 실패가 전환을 막으면 안 된다 */ }
         }
 
+        _workers.CancelQueries();
         _filePath = path;
         _startPaused = false; // A354: 복원 파일이 열리지 못한 채 다른 파일로 넘어가면 여기서 소멸시킨다
                               // (복원 진입은 생성자뿐이라 이 경로가 그 깃발을 세우는 일은 없다)
@@ -1027,7 +1029,7 @@ public sealed partial class VideoPlayerView : UserControl, ISettingsSnapshotSour
 
         // 마지막 해제 작업까지 큐에 넣었으니 워커를 닫는다(남은 작업은 워커가 마저 실행).
         // null로 되돌리지 않는다 — 해체된 뷰에서 게터가 새 워커를 만들면 스레드가 샌다.
-        _worker?.Dispose();
+        _workers.Dispose();
     }
 
     // ---------- 플레이어 이벤트 (백그라운드 스레드 → 디스패치) ----------
