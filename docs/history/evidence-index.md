@@ -18,6 +18,10 @@
 
 로컬 `r01`은 기존 네이티브 엔진을 재사용해 8그룹 1,863시험과 Test·Standalone 빌드 및 플래그를 검증했다. 별도 검수판에서 `panel-before`·`panel-after` 각 4화면은 02→03 전환과 썸네일 5개·상세 표시, Esc 복귀를 보여준다. 무음 MP3·MP4를 재생하고 Space로 5초·8초에 멈춘 뒤 정상 종료했다(`audio-*`, `video-*`). `chart-0.jpg`·`formulas-0.jpg`·`pages-0.jpg`에 위 세 문서의 표시를 확인했다. `test-app-result.json`은 해당 여섯 검수판 실행 구간에 KOTU.exe 관련 Application 1000·1001·1026 이벤트가 없고 시험 원본 3개가 유지됨을 기록한다. 검수 설정은 마지막 폴더만 달라져 원문으로 복구했고 정식 설정은 그대로였다.
 
+[공식 v0.442.17](https://github.com/zpstudios/kotu/releases/tag/v0.442.17) 제품 `a30512b3dc4d23af90638b9940da557009de698f`의 [build](https://github.com/zpstudios/kotu/actions/runs/51256452104)와 [release](https://github.com/zpstudios/kotu/actions/runs/51256452154)는 각각 8그룹 1,863시험을 통과했다(`official-ci.json`). 네이티브 엔진을 새로 빌드했고 release에서 Standalone과 배포 패키지를 검증했다. `official-release/verification.json`에 태그·최신·본문·자산 8개, Full·Delta·Setup과 피드 3개 해시 대조를 기록했다. Full 다운로드는 시간 초과 후 재시도했다. Portable과 Standalone은 배포 메타데이터만 대조했다.
+
+`official-before-active-0.jpg`의 v0.442.16 하드웨어 창을 정상 종료할 때 x 1935→1289, y 750→745 두 키가 바뀌었다. `official-close-KOTU-before.json`·`official-close-KOTU-after.json`에 보존했으며 사용자의 이동·화면 환경·앱 원인 중 어느 것인지 단정하지 않는다. [보호 백업](#protected-material)과 이전 보호 자료 38개를 대조하고 공식 Setup으로 교체했다. `installed-release-after-start.json`에서 파일 1,188개·도우미 두 경로, 시작 오류 로그 없음, 단일 정식 프로세스, 종료 직후 대비 설정 52개 중 update.lastCheckedAt만 변경, 기하 다섯 키 유지를 확인했다. `official-accessibility.json`에 CPU·GPU·RAM·Storage가 있다. 활성화와 모니터 캡처 실패(0x80070005·0x80070057)로 새 정식 화면의 실제 렌더링은 확인하지 못했다.
+
 <a id="a455-a456-official"></a>
 ### A455·A456 정식 앱 후속 화면 검수
 
@@ -256,6 +260,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.16 교체 전 설치·설정 백업 | `artifacts/a459-sequence/pre-update-backup/`의 1,189파일·451,478,029바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.17.json`을 대조했다. |
 | v0.442.15 교체 전 설치·설정 백업 | `artifacts/a447-input-probe/pre-update-backup/`의 1,189파일·451,477,517바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.16.json`을 대조했다. |
 | v0.442.14 교체 전 설치·설정 백업 | `artifacts/a447-search-return/pre-update-backup/`의 1,189파일·451,474,445바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.15.json`을 대조했다. |
 | v0.442.12 교체 전 설치·설정 백업 | `artifacts/a447-editor-return/pre-update-backup/`의 1,189파일·451,458,061바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.14.json`을 대조했다. |
