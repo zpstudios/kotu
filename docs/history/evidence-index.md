@@ -24,9 +24,11 @@
 
 `model-test.ps1`·`model-results.json`에서 한글·영문 CRLF와 영문 LF 문서 처음·중간·끝에 조합·삭제를 모사한 변경 54건을 적용했다. 매번 스냅샷과 줄 수를 검증하고 원문으로 돌아왔다. 검색란 위치·선택·복구 조건 48조합과 이전 활성화 요청 무효화를 확인했다. 실제 Windows IME 조합과 구분한다. 관찰 코드 없는 별도 사본에서 DocumentModel 280개·Core 958개 시험이 통과했다(`p02/test-results/`).
 
-수정 후보의 계측판 `p03`은 복귀 후 검색란이 초점을 얻었다가 다시 잃은 때 한 번만 입력 연결을 복구한다. 기존 지연 확인은 그 순서가 없을 때 사용한다. `trace-20076.txt`에서 활성화 후 약 58ms와 37ms에 창과 검색란이 모두 Backspace를 받았다. 검색어 78이 7로 바뀌고 역방향으로 선택한 79가 한 번에 지워졌다(`early-now-0.jpg`·`early-sel-0.jpg`·`early-selection-now-0.jpg`). 두 번 모두 지연 확인에서 추가 복구는 없었다. 같은 합성 한글 3만 줄의 표시 전환 호출은 3,512ms, 호스트 Rendering은 3,559ms, 내부 입력란의 표시와 초점은 3,583ms에 관측됐다.
+수정 후보의 계측판 `p03`은 복귀 후 검색란이 초점을 얻었다가 다시 잃은 때 한 번만 입력 연결을 복구한다. 기존 지연 확인은 그 순서가 없을 때 사용한다. `trace-20076.txt`에서 활성화 후 약 58ms와 37ms에 창과 검색란이 모두 Backspace를 받았다. 검색어 78이 7로 바뀌고 역방향으로 선택한 79가 한 번에 지워졌다(`early-now-0.jpg`·`early-sel-0.jpg`·`early-selection-now-0.jpg`). 두 번 모두 지연 확인에서 추가 복구는 없었다. 같은 합성 한글 3만 줄의 표시 전환 호출은 3,512ms, 호스트 Rendering은 3,559ms, 내부 입력란의 표시와 초점은 3,583ms에 관측됐다. `two-startups.json`의 두 실행에서 WebView2 준비는 969·1,444ms로 파일 읽기 요청부터 UI 재개까지의 80·100ms보다 길었다. 실행 환경이 달라 버전 간 속도 차이로 해석하지 않는다.
 
 정상 종료 후 계측 DLL 네 개와 설정을 원문과 대조·복원했다. 계측 없는 v0.442.16 후보의 기본 설정에서 한글 문서 클릭 전 Enter와 실행 취소를 확인했다(`plain-enter-0.jpg`·`plain-undo-0.jpg`). 복귀와 함께 첫 Backspace를 보냈을 때 78의 끝에서는 7, 중간에서는 8만 남았고 본문에 변경 표식은 생기지 않았다(`plain-now-0.jpg`·`plain-middle-0.jpg`·`plain-middle-now-0.jpg`). 설정은 마지막 폴더만 바뀌어 종료 후 복원했다. `local-build-verification.json`에서 로컬 8그룹 1,835시험과 Test·Standalone을 확인했다. 로컬 네이티브 녹화 구성은 기존 참조를 사용했다. 실제 한글 조합 중 전환은 관측하지 못했다.
+
+[v0.442.16 공식 배포](https://github.com/zpstudios/kotu/releases/tag/v0.442.16) 제품 `2fa8510c7e1461b0ee191a141d2614ed1efc55fd`의 `official-ci.json`에 build·release의 각 8그룹 1,835시험과 게시 결과를 기록했다. `official-release/verification.json`에서 태그·최신 버전·본문·자산 8개의 정보와 전체·증분 패키지, Setup, 피드 3개의 해시를 대조했다. Standalone과 Portable은 공개 정보만 대조했다. 공식 앱 정상 종료가 저장한 창 위치 두 값을 유지하고 [교체 전 백업](#protected-material)을 재검증했다. 공식 Setup 설치 후 `installed-release-after-start.json`에서 설치 파일 1,188개와 도우미 두 경로의 해시가 일치하고 설정 52개 중 업데이트 확인 시각만 변경됐다. 새 하드웨어 창을 확인했고 시작 오류 기록은 없었다(`official-before-0.jpg`·`official-after-0.jpg`). 첫 실행 확인 스크립트가 경로 변수를 재사용해 오류를 냈으나 같은 단일 프로세스의 공식 경로·버전을 재조회해 확인했다.
 
 <a id="a380-switch-probe"></a>
 ### A380 All Readable 전환 조사
@@ -38,6 +40,8 @@
 중첩 열기 요청은 `reentry/prepare.ps1`로 현행 AllReadableView의 TryOpenFile·ShowChild·DetachChild·ReleaseContent와 MainWindow의 ConfirmDiscardAsync·OpenFile 중 해당 분기를 추출해 대조했다. `reentry/r01/result.log`의 6조건은 실제 ChildContentHost와 시각 요소 대역, 한 번만 다른 파일을 여는 합성 트레이 알림을 사용했다. 직접 호출에서 이전 자식 해제 중 중첩되면 중복 부착 예외가 났고, 정리 후에도 새 ZIP 대역의 해제 횟수는 0이었다. 새 자식 부착 중 중첩되면 세션과 화면·하단 바가 달랐다. 셸 경유 두 조건에서는 닫기 확인이 끝난 뒤에도 열기 범위가 끝날 때까지 중첩 요청을 막았다. 중첩 없는 대조군은 모두 일치했다. 실제 트레이 갱신에서 파일을 다시 여는 경로는 확인하지 못했으므로 직접 호출 결과를 F11 종료 원인으로 단정하지 않는다.
 
 12월 23일 v0.442.15 검수판의 두 창에서 All Readable을 확인했다. PNG를 연 창에서 합성 무음 MP3를 재생하고 버튼과 Space로 각각 일시정지한 뒤 F11을 눌렀다. 이 버전은 폴더 트리가 보여 하단 Open file로 손상 ZIP을 골랐다. 두 번 모두 오류 표시 후 두 창이 유지됐고 첫 실패 뒤 같은 창에서 PNG를 다시 열었다(`sw-two-0.jpg`·`sw-pause-f11-0.jpg`·`sw-bad-0.jpg`·`sw-recovered-0.jpg`·`sw2-bad-0.jpg`). `transition-30892.log`에서 archive OpenFailed 2건과 종료 시 Unloaded 2건을 확인했다. 시험 중 새 KOTU Application Error 1000은 없었다. 검수 설정은 마지막 폴더만 바뀌어 원문을 복원했다. 과거 F11 목록에서 파일을 고른 경로와 차이가 있어 당시 종료 원인은 열어 둔다.
+
+같은 날 v0.442.16 별도 검수판에만 [내부 목록 옵션](../features/explorer/explorer-refresh-A417.md)을 켜고 두 창에서 재검수했다. MP3 재생 중 Space와 버튼으로 각각 일시정지한 뒤 F11을 눌러 왼쪽 목록에서 손상 ZIP을 직접 두 번 클릭했다. 두 회 모두 열기 오류를 표시하고 두 창이 살아 있었다. 첫 실패 뒤 같은 창에서 MP3, 두 번째 뒤 PNG를 다시 열었다(`old-f11-0.jpg`·`old-zip-0.jpg`·`old2-f11-0.jpg`·`old2-zip-0.jpg`·`old-recovery-0.jpg`). `transition-3460.log`에 archive OpenFailed 2건과 종료 시 Unloaded 2건이 남았다. 해당 시간에 KOTU Application Error 1000은 없었다. 검수판 실행 구성과 설정을 각각 `legacy-original.json`과 `artifacts/a447-input-probe/oldList-KOTU.Test-before.json`의 원문으로 복원했다. 현행 앱의 목록 복귀 옵션으로 당시 조작 순서를 대조한 결과다. v0.371.0의 바이너리와 당시 환경·파일은 재현하지 않았다.
 
 <a id="a447-search-return"></a>
 ### A447 창 복귀 후 텍스트 편집기 검색란
@@ -238,6 +242,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.442.15 교체 전 설치·설정 백업 | `artifacts/a447-input-probe/pre-update-backup/`의 1,189파일·451,477,517바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.16.json`을 대조했다. |
 | v0.442.14 교체 전 설치·설정 백업 | `artifacts/a447-search-return/pre-update-backup/`의 1,189파일·451,474,445바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.15.json`을 대조했다. |
 | v0.442.12 교체 전 설치·설정 백업 | `artifacts/a447-editor-return/pre-update-backup/`의 1,189파일·451,458,061바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.14.json`을 대조했다. |
 | v0.442.11 교체 전 설치·설정 백업 | `artifacts/a447-text-speed/pre-update-backup/`의 1,189파일·451,458,060바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.12.json`을 대조했다. |
