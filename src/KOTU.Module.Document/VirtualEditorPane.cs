@@ -79,18 +79,24 @@ internal sealed partial class VirtualEditorPane : UserControl
     {
         try
         {
-            var assets = await Task.Run(() =>
+            var token = _lifetime.Token;
+            var files = Task.Run(() =>
             {
                 // SDK publish와 WinUI 참조 콘텐츠 복사는 서로 다른 고정 배치 경로를 사용한다.
                 var folder = Path.Combine(AppContext.BaseDirectory, "VirtualEditor");
                 if (!Directory.Exists(folder)) folder = Path.Combine(AppContext.BaseDirectory, "KOTU.Module.Document", "VirtualEditor");
                 foreach (var name in new[] { "index.html", "editor.js", "editor.css", "editor.worker.js", "codicon.ttf" })
-                    if (!File.Exists(Path.Combine(folder, name))) throw new FileNotFoundException("The local editor files are incomplete.");
+                    if (!File.Exists(Path.Combine(folder, name))) return null;
                 return folder;
-            }, _lifetime.Token);
+            }, token);
+            // 파일 검사와 최초 배치를 함께 시작한다. 배치가 먼저 끝나면 브라우저도 준비하되
+            // 파일 검사를 통과하기 전에는 호스트를 연결하거나 페이지를 열지 않는다.
+            await Task.Yield();
             if (_closed) return false;
             if (ActualWidth > 0 && ActualHeight > 0) _layout.TrySetResult(true);
-            await _layout.Task.WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
+            var layout = _layout.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
+            if (await Task.WhenAny(layout, files) == files && await files is null) return false;
+            await layout;
             if (_closed) return false;
             _browser = EditorBrowserHold.Enter(XamlRoot);
             _view = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent,
@@ -98,7 +104,8 @@ internal sealed partial class VirtualEditorPane : UserControl
             _view.Loaded += OnViewLoaded;
             _view.LostFocus += OnViewLostFocus;
             Content = _view;
-            await _view.EnsureCoreWebView2Async().AsTask().WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
+            var browser = _view.EnsureCoreWebView2Async().AsTask();
+            var assets = await InitialEditorText.WaitForStartupAsync(files, browser, token);
             if (_closed || _view?.CoreWebView2 is not { } core) return false;
             var settings = core.Settings;
             settings.IsScriptEnabled = true;
@@ -122,8 +129,24 @@ internal sealed partial class VirtualEditorPane : UserControl
             core.ProcessFailed += OnProcessFailed;
             core.WebMessageReceived += OnMessage;
             core.Navigate(Origin + "/index.html#" + Buffer.Epoch);
-            await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
-            Post(new { kind = "load", epoch = Buffer.Epoch, text = Buffer.Text, readOnly, visual });
+            // 초기 모델은 아직 입력을 받지 않는다. UI에서 고정한 값만 넘겨 큰 본문 JSON을
+            // 페이지 준비 중에 만든다. ready 신호와 기존 수명 확인을 거친 뒤에만 전송한다.
+            var load = new { kind = "load", epoch = Buffer.Epoch, text = Buffer.Text, readOnly, visual };
+            var packet = load.text.Length >= 64 * 1024
+                ? Task.Run(() => JsonSerializer.Serialize(load), token) : null;
+            try
+            {
+                await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
+                if (packet is null) Post(load);
+                else PostJson(await packet.WaitAsync(token));
+            }
+            catch
+            {
+                if (packet is not null)
+                    _ = packet.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                throw;
+            }
             await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
             IsReady = !_closed && !_failed;
             if (IsReady)
@@ -171,11 +194,13 @@ internal sealed partial class VirtualEditorPane : UserControl
             args.Response = sender.Environment.CreateWebResourceResponse(null, 403, "Blocked", "Content-Type: text/plain");
     }
 
-    private void Post(object message)
+    private void Post(object message) => PostJson(JsonSerializer.Serialize(message));
+
+    private void PostJson(string json)
     {
         if (_closed || _failed || _view?.CoreWebView2 is not { } core)
             throw new InvalidOperationException("The editor is unavailable. Keep this document open and retry.");
-        core.PostWebMessageAsJson(JsonSerializer.Serialize(message));
+        core.PostWebMessageAsJson(json);
     }
 
     private void OnMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)

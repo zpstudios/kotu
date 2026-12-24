@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using KOTU.Core.Integration;
 using KOTU.Core.Routing;
 using Microsoft.Win32.SafeHandles;
 
@@ -137,35 +138,8 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
         return true;
     }
 
-    public byte[]? Protect(byte[] data) => Transform(data, true);
-    public byte[]? Unprotect(byte[] data) => Transform(data, false);
-
-    // DPAPI의 현재 사용자 범위와 무결성 검사를 이용한다. 실패 시 평문 사본은 남기지 않는다.
-    private static byte[]? Transform(byte[] data, bool protect)
-    {
-        var pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
-        Blob output = default;
-        try
-        {
-            var input = new Blob { Size = data.Length, Data = pinned.AddrOfPinnedObject() };
-            const int UIForbidden = 1;
-            bool ok = protect
-                ? CryptProtectData(ref input, 0, 0, 0, 0, UIForbidden, out output)
-                : CryptUnprotectData(ref input, 0, 0, 0, 0, UIForbidden, out output);
-            if (!ok || output.Size <= 0 || output.Data == 0) return null;
-            var result = new byte[output.Size];
-            Marshal.Copy(output.Data, result, 0, output.Size);
-            return result;
-        }
-        finally
-        {
-            if (output.Data != 0) LocalFree(output.Data);
-            pinned.Free();
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Blob { public int Size; public nint Data; }
+    public byte[]? Protect(byte[] data) => CurrentUserProtection.Protect(data);
+    public byte[]? Unprotect(byte[] data) => CurrentUserProtection.Unprotect(data);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security,
@@ -175,12 +149,4 @@ internal sealed class ExplorerSizeJournal : IExplorerSizePlatform
     [DllImport("kernel32.dll")]
     private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[]? input, int inputLength,
         [Out] byte[] output, int capacity, out int written, nint overlapped);
-    [DllImport("crypt32.dll")]
-    private static extern bool CryptProtectData(ref Blob input, nint description, nint entropy, nint reserved,
-        nint prompt, int flags, out Blob output);
-    [DllImport("crypt32.dll")]
-    private static extern bool CryptUnprotectData(ref Blob input, nint description, nint entropy, nint reserved,
-        nint prompt, int flags, out Blob output);
-    [DllImport("kernel32.dll")]
-    private static extern nint LocalFree(nint handle);
 }

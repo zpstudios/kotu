@@ -1,6 +1,6 @@
 # KOTU 요구사항 — 실제 남은 일
 
-개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A460**, 마지막 후보 번호는 **44**이다.
+개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A461**, 마지막 후보 번호는 **44**이다.
 
 <a id="open-work"></a>
 ## 열린 작업과 보류
@@ -36,7 +36,7 @@
 | <a id="candidate-12"></a>12 | 대조 후 판단 | 조사 | 마크다운 렌더 트리 분할. A193 완료 범위와 남은 대형 입력을 대조. |
 | <a id="candidate-15"></a>15 | 부분 | 조사 | 창 모드 확대·커서 숨김의 남은 범위와 오디오 pause 부상 계약을 확인한다. |
 | <a id="candidate-18"></a>18 | 결정 대기 | 결정 | 우측 정보 패널 드롭을 모듈 기준 라우팅과 맞출지. |
-| <a id="candidate-20"></a>20 | 대조 후 판단 | 조사 | 마크다운 렌더 줌·편집 중 실시간 미리보기·키보드 스크롤. A401 도입 범위와 분리. |
+| <a id="candidate-20"></a>20 | 대조 후 판단 | 조사 | [A461](history/requirements-completed-index.md#a461)의 편집 중 실시간 미리보기와 별도로 마크다운 렌더 줌·키보드 스크롤의 남은 범위를 판단한다. |
 | <a id="candidate-21"></a>21 | 재확인 | 조사 | 회전 후 하단 바·정보 패널 해상도 축 스왑. A398 완료 범위와 대조. |
 | <a id="candidate-22"></a>22 | 재확인 | 조사 | S4×전체화면 스냅샷 겹침. A305가 옛 스냅샷을 폐지했으므로 전제부터 확인. |
 | <a id="candidate-26"></a>26 | 보류 | 조사 | 비관리자 NVMe 온도 조회는 추정. 실기기 성립을 먼저 확인한 뒤 Core 훅 검토. |

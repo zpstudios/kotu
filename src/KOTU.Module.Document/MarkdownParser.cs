@@ -64,6 +64,28 @@ internal static class MarkdownParser
         }
     }
 
+    // 실시간 경로는 큰 표의 빈 셀 보충도 비용에 포함한다. 전체 보기와 인쇄는 그대로 둔다.
+    private const int PreviewUnits = 3000;
+    public static IReadOnlyList<MdBlock>? ParsePreview(string text, CancellationToken token)
+    {
+        try
+        {
+            var blocks = ParseCore(text, token, live: true);
+            var remaining = PreviewUnits * 4;
+            foreach (var block in blocks)
+            {
+                token.ThrowIfCancellationRequested();
+                var spans = block.Spans.Count;
+                if (block.Table is { } table)
+                    foreach (var cell in table.Cells) spans += cell.Count;
+                remaining -= spans;
+                if (spans > 1024 || remaining < 0) return null;
+            }
+            return blocks;
+        }
+        catch (InvalidDataException) { return null; }
+    }
+
     /// <summary>전체 원문을 문단 하나로 — 파싱 실패·조립 실패의 공용 폴백 모델.</summary>
     public static IReadOnlyList<MdBlock> Fallback(string text)
     {
@@ -80,32 +102,44 @@ internal static class MarkdownParser
 
     private enum LineKind { Blank, Fence, Rule, Heading, Quote, List, Text }
 
-    private static List<MdBlock> ParseCore(string text)
+    private static List<MdBlock> ParseCore(string text, CancellationToken token = default, bool live = false)
     {
+        token.ThrowIfCancellationRequested();
         var lines = SplitLines(text);
         var blocks = new List<MdBlock>();
+        var remaining = PreviewUnits;
+        void Reserve(int units)
+        {
+            token.ThrowIfCancellationRequested();
+            if (live && (remaining -= units) < 0) throw new InvalidDataException("Live preview limit exceeded.");
+        }
         var i = 0;
         while (i < lines.Count)
         {
+            token.ThrowIfCancellationRequested();
             var raw = lines[i];
             var indent = IndentWidth(raw, out var contentStart);
             var content = raw[contentStart..];
             if (TryTableHeader(lines, i, out var header, out var alignments))
             {
-                blocks.Add(TableRow(header, alignments, isHeader: true));
+                Reserve(alignments.Count);
+                blocks.Add(TableRow(header, alignments, isHeader: true, token));
                 i += 2;
                 while (i < lines.Count && Classify(lines[i].TrimStart(' ', '\t')) == LineKind.Text)
                 {
                     // 표 안에서는 파이프 없는 본문도 한 셀이다. 빈 줄 또는 다음 블록에서 표를 끝낸다.
+                    Reserve(alignments.Count);
                     SplitTableCells(lines[i], out var cells);
-                    blocks.Add(TableRow(cells, alignments, isHeader: false));
+                    blocks.Add(TableRow(cells, alignments, isHeader: false, token));
                     i++;
                 }
                 var last = blocks[^1];
                 blocks[^1] = last with { Table = last.Table! with { IsLast = true } };
                 continue;
             }
-            switch (Classify(content))
+            var kind = Classify(content);
+            if (kind != LineKind.Blank) Reserve(1);
+            switch (kind)
             {
                 case LineKind.Blank:
                     i++; // 빈 줄 = 블록 구분자(문단·인용 묶음은 아래 루프들이 여기서 끊긴다)
@@ -119,7 +153,10 @@ internal static class MarkdownParser
                     var code = new List<string>();
                     while (i < lines.Count
                            && !lines[i].TrimStart(' ', '\t').StartsWith("```", StringComparison.Ordinal))
+                    {
+                        token.ThrowIfCancellationRequested();
                         code.Add(lines[i++]);
+                    }
                     if (i < lines.Count) i++; // 닫는 펜스 소비
                     blocks.Add(new MdBlock(MdBlockKind.CodeBlock, 0, string.Join("\n", code), []));
                     break;
@@ -136,7 +173,7 @@ internal static class MarkdownParser
                     while (content[level] == '#') level++; // Classify가 1~3 + 공백을 보장했다
                     blocks.Add(new MdBlock(
                         MdBlockKind.Heading, level, string.Empty,
-                        ParseInlines(content[(level + 1)..].Trim())));
+                        ParseInlines(content[(level + 1)..].Trim(), token)));
                     i++;
                     break;
                 }
@@ -152,7 +189,8 @@ internal static class MarkdownParser
                         if (!qc.StartsWith('>')) break;
                         var body = qc.Length > 1 && qc[1] == ' ' ? qc[2..] : qc[1..];
                         if (!first) spans.Add(new MdSpan(string.Empty, LineBreak: true));
-                        spans.AddRange(ParseInlines(body.TrimEnd()));
+                        spans.AddRange(ParseInlines(body.TrimEnd(), token));
+                        if (live && spans.Count > 1024) throw new InvalidDataException("Live preview span limit exceeded.");
                         first = false;
                         i++;
                     }
@@ -164,7 +202,7 @@ internal static class MarkdownParser
                 {
                     TryParseListItem(content, out var marker, out var body); // Classify가 보장
                     var level = Math.Min(indent / 2, 6); // 공백 2칸 = 한 단계(탭 = 4칸 환산)
-                    blocks.Add(new MdBlock(MdBlockKind.ListItem, level, marker, ParseInlines(body.TrimEnd())));
+                    blocks.Add(new MdBlock(MdBlockKind.ListItem, level, marker, ParseInlines(body.TrimEnd(), token)));
                     i++;
                     break;
                 }
@@ -179,7 +217,8 @@ internal static class MarkdownParser
                         if (Classify(pc) != LineKind.Text) break;
                         if (TryTableHeader(lines, i, out _, out _)) break;
                         if (!first) spans.Add(new MdSpan(string.Empty, LineBreak: true));
-                        spans.AddRange(ParseInlines(pc.TrimEnd()));
+                        spans.AddRange(ParseInlines(pc.TrimEnd(), token));
+                        if (live && spans.Count > 1024) throw new InvalidDataException("Live preview span limit exceeded.");
                         first = false;
                         i++;
                     }
@@ -192,11 +231,11 @@ internal static class MarkdownParser
     }
 
     private static MdBlock TableRow(IReadOnlyList<string> cells,
-        IReadOnlyList<MdColumnAlignment> alignments, bool isHeader)
+        IReadOnlyList<MdColumnAlignment> alignments, bool isHeader, CancellationToken token)
     {
         var parsed = new IReadOnlyList<MdSpan>[alignments.Count];
         for (var column = 0; column < parsed.Length; column++)
-            parsed[column] = ParseInlines(column < cells.Count ? cells[column] : string.Empty);
+            parsed[column] = ParseInlines(column < cells.Count ? cells[column] : string.Empty, token);
         return new MdBlock(MdBlockKind.TableRow, 0, string.Empty, [],
             new MdTableRow(parsed, alignments, isHeader, IsLast: false));
     }
@@ -327,10 +366,11 @@ internal static class MarkdownParser
     }
 
     /// <summary>한 줄 분량의 인라인 파싱(굵게·기울임·인라인 코드·링크). 짝이 안 맞으면 그 문자는 원문 그대로.</summary>
-    private static List<MdSpan> ParseInlines(string s)
+    private static List<MdSpan> ParseInlines(string s, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var spans = new List<MdSpan>();
-        ParseInto(spans, s, bold: false, italic: false, depth: 0);
+        ParseInto(spans, s, bold: false, italic: false, depth: 0, token);
         return spans;
     }
 
@@ -339,7 +379,7 @@ internal static class MarkdownParser
     /// 별표 1개(기울임 — 여닫이 안쪽이 공백이면 불성립: "* 항목" 오인 방지)·대괄호(링크 —
     /// 바로 앞이 느낌표면 이미지 문법이라 원문 그대로). 닫는 짝이 없으면 여는 문자를 그대로 둔다.
     /// </summary>
-    private static void ParseInto(List<MdSpan> output, string s, bool bold, bool italic, int depth)
+    private static void ParseInto(List<MdSpan> output, string s, bool bold, bool italic, int depth, CancellationToken token)
     {
         if (s.Length == 0) return;
         if (depth > MaxInlineDepth)
@@ -359,6 +399,7 @@ internal static class MarkdownParser
         var pos = 0;
         while (pos < s.Length)
         {
+            token.ThrowIfCancellationRequested();
             var c = s[pos];
             if (c == '`')
             {
@@ -379,7 +420,7 @@ internal static class MarkdownParser
                     if (close > pos + 2) // 내용 비지 않은 굵게만
                     {
                         FlushText();
-                        ParseInto(output, s[(pos + 2)..close], bold: true, italic, depth + 1);
+                        ParseInto(output, s[(pos + 2)..close], bold: true, italic, depth + 1, token);
                         pos = close + 2;
                         continue;
                     }
@@ -393,7 +434,7 @@ internal static class MarkdownParser
                         if (inner[0] != ' ' && inner[^1] != ' ') // "* 항목"류 오인 방지
                         {
                             FlushText();
-                            ParseInto(output, inner, bold, italic: true, depth + 1);
+                            ParseInto(output, inner, bold, italic: true, depth + 1, token);
                             pos = close + 1;
                             continue;
                         }

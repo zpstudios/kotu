@@ -40,18 +40,7 @@ public sealed partial class ExplorerFolderSizeService
             _allowRestore = cold;
             _cursor = store.Platform.Query(root);
             var tree = store.Load(filename);
-            if (tree is not { Version: 1, Folders: not null } ||
-                tree.Volume != identity.Volume || tree.RootId != identity.Id ||
-                !tree.Folders.ContainsKey(root) || tree.Folders.Count > DiskStore.FolderLimit) return;
-            foreach (var (path, folder) in tree.Folders)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                if (!Within(path, root) || folder is not { Id: > 0, Value.Size.Status: ExplorerSizeStatus.Complete,
-                        Value.IsFolder: true, Value.Largest: not null, Items: not null } ||
-                    !_folders.TryAdd(path, folder))
-                    throw new InvalidDataException();
-            }
-            ValidateTree(cancellation);
+            if (tree is null || !Import(tree, cancellation)) return;
             if (_cursor is { } current && tree.Cursor is { } prior && prior.JournalId == current.JournalId &&
                 prior.Next >= current.First && prior.Next <= current.Next &&
                 store.Platform.ReadChanges(root, prior, current, cancellation) is { } affected)
@@ -266,6 +255,52 @@ public sealed partial class ExplorerFolderSizeService
             }
             item = null!;
             return false;
+        }
+
+        private bool Import(DiskTree tree, CancellationToken cancellation)
+        {
+            if (tree is not { Version: 1, Folders: not null } ||
+                tree.Volume != identity.Volume || tree.RootId != identity.Id ||
+                !tree.Folders.ContainsKey(root) || tree.Folders.Count > DiskStore.FolderLimit) return false;
+            foreach (var (path, folder) in tree.Folders)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (!Within(path, root) || folder is not { Id: > 0, Value.Size.Status: ExplorerSizeStatus.Complete,
+                        Value.IsFolder: true, Value.Largest: not null, Items: not null } ||
+                    !_folders.TryAdd(path, folder))
+                    throw new InvalidDataException();
+            }
+            ValidateTree(cancellation);
+            return true;
+        }
+
+        public ExplorerSizeComparison Compare(Snapshot current, bool reset, SizeScope? scope, Func<bool> stable,
+            CancellationToken cancellation)
+        {
+            if (_abandon || !SameDirectory(root) || Reachable(current, cancellation) is not { } folders)
+                return new(ExplorerComparisonState.NoSnapshot, current.Size);
+            // 갱신되는 목록과 비교 기준은 같은 보호·퇴출 한도를 쓰되 서로 덮지 않는다.
+            var baseline = DiskStore.CacheFile(Path.GetDirectoryName(filename)!, "baseline\0" + root);
+            var size = current.Size with { CompletedUtc = DateTimeOffset.UtcNow };
+            folders[root] = folders[root] with { Value = current with { Size = size } };
+            var snapshot = new DiskTree(1, identity.Volume, identity.Id, null, folders);
+            var check = new History(store, owner, root, baseline, identity, counts);
+            if (!check.Import(snapshot, cancellation)) return new(ExplorerComparisonState.NoSnapshot, size);
+            var prior = new History(store, owner, root, baseline, identity, counts);
+            var compare = !reset && store.Load(baseline) is { } tree && prior.Import(tree, cancellation);
+            // 기준과 별도로 이번 순회 전의 저널 지점을 최신 계산에 함께 저장한다.
+            // 비교만 반복해도 다음 계산은 이 지점 이후에 바뀐 파일만 확인할 수 있다.
+            if (_keepFile && _allowRestore && _folders[root].Value == current)
+                scope?.SavedComparison(root, Generation);
+            else
+            {
+                var latest = snapshot with { Cursor = _cursor, Generation = Guid.NewGuid() };
+                if (store.Save(filename, latest, cancellation, stable))
+                    scope?.SavedComparison(root, latest.Generation);
+            }
+            if (compare) return CompareFiles(root, prior._folders, folders, cancellation);
+            return new(store.Save(baseline, snapshot, cancellation, stable) ? ExplorerComparisonState.BaselineSaved :
+                ExplorerComparisonState.SaveFailed, size);
         }
 
         private void ValidateTree(CancellationToken cancellation)
@@ -517,6 +552,13 @@ public sealed partial class ExplorerFolderSizeService
         {
             if (_abandon || result.Size.Status != ExplorerSizeStatus.Complete) return false;
             if (_keepFile && _allowRestore && _folders[root].Value == result) return true;
+            if (Reachable(result, cancellation) is not { } reachable) return false;
+            Generation = Guid.NewGuid();
+            return store.Save(filename, new(1, identity.Volume, identity.Id, _cursor, reachable, Generation), cancellation);
+        }
+
+        private Dictionary<string, DiskFolder>? Reachable(Snapshot result, CancellationToken cancellation)
+        {
             var reachable = new Dictionary<string, DiskFolder>(StringComparer.OrdinalIgnoreCase);
             var stack = new Stack<string>();
             stack.Push(root);
@@ -526,13 +568,11 @@ public sealed partial class ExplorerFolderSizeService
                 cancellation.ThrowIfCancellationRequested();
                 if (_dirty.Contains(path) || !_folders.TryGetValue(path, out var record) ||
                     !reachable.TryAdd(path, record) || (entries += record.Items.Count) > DiskStore.EntryLimit)
-                    return false;
+                    return null;
                 foreach (var item in record.Items)
                     if (item.Folder) stack.Push(Path.Combine(path, item.Name));
             }
-            if (reachable[root].Value != result) return false;
-            Generation = Guid.NewGuid();
-            return store.Save(filename, new(1, identity.Volume, identity.Id, _cursor, reachable, Generation), cancellation);
+            return reachable[root].Value == result ? reachable : null;
         }
     }
 }

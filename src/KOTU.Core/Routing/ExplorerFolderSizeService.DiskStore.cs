@@ -34,13 +34,18 @@ public sealed partial class ExplorerFolderSizeService
                 directory = Normalize(directory);
                 if (Within(directory, path) || Within(path, directory) || !SafePath(directory) ||
                     Platform.Identify(path, true) is not { } identity) return null;
-                var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
-                var filename = Path.Combine(directory, key + ".bin");
+                var filename = CacheFile(directory, path);
                 var history = new History(this, owner, path, filename, identity, counts);
                 history.Prepare(scope, cold, cancellation);
                 return history;
             }
             catch (Exception error) when (Recoverable(error)) { return null; }
+        }
+
+        public static string CacheFile(string directory, string path)
+        {
+            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
+            return Path.Combine(directory, key + ".bin");
         }
 
         private static bool Recoverable(Exception error) => IsReadError(error) ||
@@ -77,7 +82,7 @@ public sealed partial class ExplorerFolderSizeService
             catch (Exception error) when (Recoverable(error)) { return null; }
         }
 
-        public bool Save(string filename, DiskTree tree, CancellationToken cancellation)
+        public bool Save(string filename, DiskTree tree, CancellationToken cancellation, Func<bool>? ready = null)
         {
             string? temporary = null;
             try
@@ -99,6 +104,7 @@ public sealed partial class ExplorerFolderSizeService
                         file.Write(bytes);
                     }
                     cancellation.ThrowIfCancellationRequested();
+                    if (ready?.Invoke() == false) return false;
                     File.Move(temporary, filename, overwrite: true);
                     temporary = null;
                     Trim(directory);

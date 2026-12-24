@@ -11,12 +11,13 @@ public sealed partial class ThumbnailExplorer
 
     private void CancelLargestItems() => _largestItemsCancellation?.Cancel();
 
-    private async Task ShowLargestItemsAsync(MenuIntent intent)
+    private async Task ShowFolderSizesAsync(MenuIntent intent, MenuCommand command)
     {
         if (ColumnSession is not { } session || XamlRoot is not { } root || !intent.Vm.IsFolder ||
             App.Services.GetRequiredService<WindowManager>().FindWindowForRoot(root) is not { } owner) return;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(intent.Vm.Requests.Token);
         var token = cancellation.Token;
+        var changes = command == MenuCommand.SizeChanges;
         var stamp = (session.Generation, session.MetadataGeneration, session.FolderSizes.Revision);
         var gate = ExplorerDialogs.GateFor(root);
         ContentDialog? dialog = null;
@@ -28,7 +29,7 @@ public sealed partial class ThumbnailExplorer
         _largestItemsCancellation = cancellation;
 
         bool Current() => !token.IsCancellationRequested && ReferenceEquals(session, ColumnSession) &&
-            ReferenceEquals(XamlRoot, root) && MenuStillCurrent(intent, MenuCommand.Largest) &&
+            ReferenceEquals(XamlRoot, root) && MenuStillCurrent(intent, command) &&
             stamp == (session.Generation, session.MetadataGeneration, session.FolderSizes.Revision);
 
         void HideIfVisible()
@@ -70,13 +71,15 @@ public sealed partial class ThumbnailExplorer
             body.Children.Add(path);
             body.Children.Add(status);
             body.Children.Add(progress);
+            var reset = new Button { Content = "Use current as baseline", Visibility = Visibility.Collapsed };
+            if (changes) body.Children.Add(reset);
             body.Children.Add(rows);
             body.Children.Add(details);
             body.Children.Add(new TextBlock { Text = ExplorerFolderSizeText.Scope, FontSize = 12,
                 Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
             dialog = new ContentDialog
             {
-                XamlRoot = root, Title = "Largest items", CloseButtonText = "Close",
+                XamlRoot = root, Title = changes ? "Size changes" : "Largest items", CloseButtonText = "Close",
                 DefaultButton = ContentDialogButton.Close,
                 Content = new ScrollViewer { Content = body, MaxHeight = Math.Max(120, Math.Min(360, root.Size.Height - 210)),
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -91,9 +94,86 @@ public sealed partial class ThumbnailExplorer
                 if (loading is { IsCompleted: false }) reload = true;
                 else loading = LoadLargestItemsAsync();
             };
-            session.FolderSizes.SubtreesChanged += refresh;
-            loading = LoadLargestItemsAsync();
+            if (changes)
+            {
+                reset.Click += (_, _) =>
+                {
+                    if (visible && Current() && loading is { IsCompleted: true })
+                        loading = ReadChangesAsync(true);
+                };
+                loading = ReadChangesAsync(false);
+            }
+            else
+            {
+                session.FolderSizes.SubtreesChanged += refresh;
+                loading = LoadLargestItemsAsync();
+            }
             await showing;
+
+            async Task ReadChangesAsync(bool replace)
+            {
+                rows.Children.Clear();
+                reset.Visibility = Visibility.Collapsed;
+                progress.IsActive = true;
+                progress.Visibility = Visibility.Visible;
+                status.Text = replace ? "Saving a new baseline…" : "Checking file sizes…";
+                details.Text = "";
+                try
+                {
+                    var result = await session.FolderSizes.CompareAsync(intent.Vm.Path, replace, token);
+                    if (!Current() || !visible) return;
+                    var size = result.Current;
+                    details.Text = ExplorerFolderSizeText.Issues(size.Issues);
+                    if (result.Baseline is { } baseline && result.Largest is { } files)
+                    {
+                        var change = SignedSize(size.Bytes - baseline.Bytes);
+                        status.Text = $"{change} · {ExplorerListing.FormatSize(baseline.Bytes)} → {ExplorerListing.FormatSize(size.Bytes)}\n" +
+                            $"Since {baseline.CompletedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · " +
+                            (files.Count == 0 ? "No file size changes." : $"Largest changes ({files.Count} of {result.ChangedFiles:N0})");
+                        foreach (var file in files)
+                        {
+                            var name = new TextBlock { Text = file.RelativePath, TextTrimming = TextTrimming.CharacterEllipsis };
+                            ToolTipService.SetToolTip(name, file.RelativePath);
+                            rows.Children.Add(name);
+                            var kind = file.Before is null ? "Added" : file.After is null ? "Removed" : "Resized";
+                            var amount = new TextBlock { FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
+                                Text = $"{kind} · {SignedSize(file.Delta)} · {FileSize(file.Before)} → {FileSize(file.After)}" };
+                            ToolTipService.SetToolTip(amount, $"{file.Delta:+#,0;-#,0;0} bytes");
+                            rows.Children.Add(amount);
+                        }
+                        details.Text = $"Checked {size.CompletedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · " +
+                            $"{size.Bytes - baseline.Bytes:+#,0;-#,0;0} bytes. Moves appear as removals and additions. " +
+                            "Reopen Size changes to check again.";
+                        reset.Visibility = Visibility.Visible;
+                    }
+                    else status.Text = result.State switch
+                    {
+                        ExplorerComparisonState.BaselineSaved =>
+                            $"Baseline saved · {ExplorerListing.FormatSize(size.Bytes)}\n{size.CompletedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}\n" +
+                            "Open Size changes again to compare this folder and its subfolders. The baseline is kept in the local cache.",
+                        ExplorerComparisonState.Incomplete => "Incomplete scan. No comparison was made or baseline saved.",
+                        ExplorerComparisonState.SaveFailed => "Could not save a protected baseline. The cache may be full or unavailable.",
+                        _ => "No complete snapshot available. Use a local folder within the cache limits.",
+                    };
+                }
+                catch (OperationCanceledException) { }
+                catch
+                {
+                    if (Current() && visible) status.Text = "Could not compare file sizes. Close this window and try again.";
+                }
+                finally
+                {
+                    if (Current() && visible)
+                    {
+                        progress.IsActive = false;
+                        progress.Visibility = Visibility.Collapsed;
+                    }
+                }
+
+                static string FileSize(long? bytes) => bytes is long value ? ExplorerListing.FormatSize(value) : "—";
+                static string SignedSize(long value) => (value switch { > 0 => "+", < 0 => "−", _ => "" }) +
+                    ExplorerListing.FormatSize(Math.Abs(value));
+            }
 
             async Task LoadLargestItemsAsync()
             {

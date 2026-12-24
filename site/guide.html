@@ -263,7 +263,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
        app language. The editor has no font-family selector. Editor text and Markdown code no longer use
        a fixed-width font, so character alignment and wrapping can differ. Icons and formatting supplied
        by a document, such as a PDF or HWP file, keep their own appearance.</p>
-    <span class="asof">AS OF v0.442.18</span>
+    <span class="asof">AS OF v0.443.0</span>
   </div>
 </section>
 
@@ -534,11 +534,13 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
         </ul>
 
         <h3>Document — plain text</h3>
+        <p>In a Markdown file, choose the pencil button to edit, then <strong>Split</strong> to see the source on the left and the formatted preview on the right. The preview updates after you pause typing, including unsaved edits. Choose <strong>Single</strong> to return to the editor alone.</p>
+        <p>The installed app keeps a local recovery copy of unsaved text after a pause in typing, protected for your Windows account. After an unexpected exit, open <strong>Start → Document</strong> without a file. Choose <strong>Recover</strong> and select a draft. It opens as an untitled copy. Save it to a location you choose. The last few edits may be missing. Recovery supports up to 1,048,576 characters and is unavailable in Standalone.</p>
         <ul>
-          <li><code>.txt .md .markdown .log .ini</code> open in an editable text box. <code>.html .htm</code>
+          <li><code>.txt .log .ini</code> open in an editable text box. <code>.html .htm</code>
               open as a rendered web page first (see below); the view button takes you to the source.</li>
-          <li><strong>The module brings four buttons of its own to the bottom bar</strong>, just right of the
-              window's menu and <em>Open file</em> buttons, in this order: <em>New text file</em>,
+          <li><strong>Document controls appear on the bottom bar</strong>, just right of the
+              window's menu and <em>Open file</em> buttons. They include <em>New text file</em>,
               <em>Save</em>, <em>Print</em> and the <em>view</em> toggle. Opening a document is the window's
               own <em>Open file</em> button — a document with unsaved changes still asks before it gives way.
               <em>New text file</em> is always available. With nothing open it starts an empty
@@ -701,6 +703,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
         </ul>
 
         <h3>Archive</h3>
+        <p>Select one text file, image or PDF and choose <strong>Preview</strong> to read it in KOTU. Use <strong>Previous</strong> and <strong>Next</strong> to turn PDF pages. Choose <strong>Close preview</strong> to return to the list. The size limit is 1 MiB for text and 32 MiB for images and PDFs.</p>
         <p>When you open an archive, look for the zipped folder icon above the list. The header shows the archive name and your current path. A label such as <strong>ZIP archive · 1 file</strong> counts only the folders and files at that level. Hover over a shortened path to see it in full.</p>
         <p><strong>Back</strong>, <strong>New archive</strong>, <strong>Extract...</strong> and <strong>Extract here</strong> are in the bottom bar, followed by the status. During long operations, a progress bar and <strong>Cancel</strong> appear there too. Print and Fit do not apply to archives.</p>
         <ul>
@@ -1053,6 +1056,9 @@ footer{border-top:1px solid var(--line);background:var(--bg-deep);padding:48px 0
       <section id="browser">
         <h2><span class="num">5</span>The built-in file browser</h2>
         <p>Subfolders use the <strong>List</strong> or <strong>Preview</strong> view saved for the nearest parent folder unless they have their own saved view. If no folder in the path has a saved view, KOTU opens the Preview grid.</p>
+        <p>Right-click a folder and choose <strong>Size changes…</strong> to save the first complete count. Open it again to see the net change and up to ten files with the largest changes. A move counts as a removal and an addition. Choose <strong>Use current as baseline</strong> to start a new comparison.</p>
+        <p>Choose <strong>Search subfolders…</strong>, combine part of a name, extensions such as txt and md, byte sizes and modified dates (yyyy-MM-dd), then press <strong>Search</strong>. Changing a filter updates the results. Select a match and choose <strong>Open file</strong> or <strong>Go to folder</strong>. The local search skips online-only entries and links and shows up to 10,000 files.</p>
+        <p>Check two images or two text files, right-click either file and choose <strong>Compare…</strong>. Zoom both images with the slider and drag either preview to pan both. Choose <strong>Fit</strong> to reset. Text comparisons show additions, removals and edits with line numbers. Clear <strong>Changes only</strong> to see surrounding lines.</p>
         <p>Right-click a folder and choose <strong>Largest items…</strong> to see its ten largest immediate
            files and folders together. Each folder includes the files beneath it. The central <strong>List</strong>
            view also calculates folder totals in <strong>Size</strong>, including the summary in a narrow list.

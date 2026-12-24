@@ -54,6 +54,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
                 _textRevision++;
                 _textSnapshot = null;
                 QueueTextSearch();
+                QueueSplitPreview();
                 // 델타는 원본 좌표 내림차순이므로 기존 변경 폭 병합을 그대로 재사용한다.
                 foreach (var change in changes) MergeEdit(change.Offset, change.Length, change.Text.Length);
                 UpdateChangedText();
@@ -73,6 +74,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
                 _editorComposing = pane.Buffer.IsComposing;
                 if (wasComposing != _editorComposing)
                 {
+                    QueueSplitPreview();
                     if (_editorComposing)
                     {
                         // 조합을 취소해 본문과 커서가 그대로여도 이전 창 복귀 요청은 되살리지 않는다.
@@ -154,9 +156,11 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             object visual;
             try { visual = GetVirtualVisualOptions(); }
             catch (Exception ex) { FailVirtualAppearance(ex); return; }
-            RootGrid.Children.Insert(0, pane);
+            TextSurface.Children.Insert(0, pane);
             if (_contentReleased || seq != _openSeq || !ReferenceEquals(pane, _virtualEditor)) return;
             EditorBox.Visibility = Visibility.Collapsed;
+            EditorExcerpt.Text = InitialEditorText.StartupExcerpt(pane.Buffer.Text);
+            EditorLoading.Visibility = Visibility.Visible;
             _decor.Suspend();
             UpdateSearchAvailability();
             UpdateEditorActions();
@@ -171,6 +175,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         if (seq != _openSeq || !ReferenceEquals(pane, _virtualEditor)) { pane.Close(); return; }
         if (ok)
         {
+            HideEditorLoading();
             _nativeInitialTextDeferredFor = null;
             // activate 전에 부착되지 않았던 표면도 확인한다. 처리 중인 초점 요청은 중복 전송하지 않는다.
             CompleteReadyFocus();
@@ -306,6 +311,8 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     private void HandleVirtualFailure(VirtualEditorPane pane)
     {
         if (!ReferenceEquals(pane, _virtualEditor) || _contentReleased) return;
+        CloseSplitPreview();
+        HideEditorLoading();
         if (!pane.HasAcceptedEdits && !pane.HasActivated)
         {
             ReturnToNativeAfterInitialFailure(pane);
@@ -412,6 +419,9 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
     {
         if (_contentReleased) return;
         _contentReleased = true;
+        CloseSplitPreview();
+        _draftTimer?.Stop();
+        _worker?.Post(ReleaseDraft);
         CloseVirtualEditor();
         _openSeq++;
         _renderSeq++;
@@ -439,6 +449,12 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         CloseHtmlPane();
     }
 
+    private void HideEditorLoading()
+    {
+        EditorLoading.Visibility = Visibility.Collapsed;
+        EditorExcerpt.Text = string.Empty;
+    }
+
     private void CloseVirtualEditor(bool keepReadyFocus = false)
     {
         if (!keepReadyFocus) CancelReadyFocus();
@@ -450,7 +466,8 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
         _virtualVisualQueued = false;
         _virtualEditor = null;
         _closeAttempt = null;
-        RootGrid.Children.Remove(pane);
+        HideEditorLoading();
+        TextSurface.Children.Remove(pane);
         pane.Close();
         _textSnapshot = null;
         _editorComposing = false;
@@ -490,7 +507,7 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
             // 깨끗한 문서도 먼저 브라우저 입력을 잠그고 앞선 입력 메시지까지 확정한다.
             await CaptureVirtualSnapshotAsync(freeze: true);
             attempt.FreezeOwner = pane.FreezeOwner;
-            if (!_dirty) return accepted = true;
+            if (!_dirty) return accepted = await ConfirmDraftRemovalAsync();
             return accepted = await ConfirmCloseCoreAsync();
         }
         catch (OperationCanceledException) { return false; }
@@ -508,11 +525,13 @@ public sealed partial class DocumentView : IContentLifetime, IEditorEscapeSource
 
     public Func<Task> CaptureCloseCancellation()
     {
+        var seq = _openSeq;
         var pane = _virtualEditor;
         var attempt = pane is null ? null : new CloseAttempt(pane);
         _closeAttempt = attempt;
         return async () =>
         {
+            if (!_contentReleased && seq == _openSeq && _dirty) ScheduleDraft();
             if (attempt is null || !ReferenceEquals(attempt.Pane, _virtualEditor) || attempt.FreezeOwner is not { } owner) return;
             try { await attempt.Pane.ReleaseFreezeAsync(owner); }
             catch (Exception ex) { await ShowMessageAsync("Could not resume editing", ex.Message); }

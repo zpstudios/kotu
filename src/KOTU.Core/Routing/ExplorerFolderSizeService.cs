@@ -213,7 +213,7 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
     }
 
     private Snapshot Traverse(string path, FileAttributes attributes, SizeScope? scope, long revision,
-        CancellationToken cancellation, History? history, ScanCounts stats)
+        CancellationToken cancellation, History? history, ScanCounts stats, bool comparison = false)
     {
         var stack = new Stack<Frame>();
         stack.Push(new(path, attributes, scope?.Find(path), scope is null ? 0 : 4096, history));
@@ -271,7 +271,7 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                     lock (_gate)
                     {
                         EnsureCurrent(revision, cancellation);
-                        Put(frame.Path, result);
+                        if (!comparison) Put(frame.Path, result);
                     }
                     history?.Capture(frame.Path, result, frame.Saved);
                     scope?.Remember(frame.Path, result, frame.Members, stack.Count == 0,
@@ -301,7 +301,7 @@ public sealed partial class ExplorerFolderSizeService : IDisposable
                 {
                     Snapshot? known = frame.Replaced || history?.RequiresRead(child.Path) == true
                         ? null : scope?.Find(child.Path)?.Complete;
-                    if (_observe is null && !frame.Replaced) lock (_gate)
+                    if (!comparison && _observe is null && !frame.Replaced) lock (_gate)
                     {
                         EnsureCurrent(revision, cancellation);
                         TryCached(child.Path, out known);

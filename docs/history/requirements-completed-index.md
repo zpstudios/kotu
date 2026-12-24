@@ -467,6 +467,7 @@
 | <a id="a457"></a>A457 | 완료 | [보호 기준](../features/explorer/request-time-cloud-guard-A399.md) · [검증](evidence-index.md#a457-cloud-access) | 2026-12-22 “차례대로 1,2,3,4 수행해.” 1번은 [후보40](#candidate-40) OneDrive 자동 접근 점검과 수정, 2번은 [A458](#a458), 3번은 [A447](#a447) 텍스트 열기 지연 개선, 4번은 [A455](#a455)·[A456](#a456) 정식 화면 검수 보완을 선택했다. |
 | <a id="a458"></a>A458 | 완료 | [목록 갱신](../features/explorer/entry-reuse-A399.md) · [전후 측정](evidence-index.md#a458-large-directory) | [순차 선택](#a457) 2번. [후보41](#candidate-41)의 스트리밍 열거와 가벼운 항목 표현을 검토해 수만 개 규모의 폴더 첫 표시를 앞당긴다. |
 | <a id="a459"></a>A459 | 완료 | [검증 범위와 한계](evidence-index.md#a459-sequence) | 2026-12-23 “순서대로 다 실행.”으로 직전 제안 1~5번을 선택했다. [A399](#a399) OneDrive, [후보13](#candidate-13) 탐색기, [A442](#a442) 창 위치·배율, [후보36](#candidate-36) 미디어, [A45](#a45) 오피스 문서 순서다. |
+| <a id="a461"></a>A461 | 완료 | [검증](evidence-index.md#a461-tools) | 2026-12-24 “1번부터 5번까지 순서대로 다 실행해. 최대한 알아서 할 수 있는 선까지 진행하도록.”으로 [폴더 캐시](#a453) 기반 변화 추적, 이름·확장자·크기·날짜 하위 검색, 압축 내 이미지·텍스트·PDF 미리보기, 동기 확대·줄 차이 비교, 편집 복구와 [Markdown](#candidate-20)·[초기화](#a447) 개선을 선택했다. |
 | <a id="a460"></a>A460 | 완료 | [검증 범위와 한계](evidence-index.md#a460-sequence) | 2026-12-23 “1번부터 5번까지 순서대로 다 실행해. 최대한 알아서 할 수 있는 선까지 진행하도록.”으로 [A447](#a447) 편집기, 미디어 [스캔 재시도](#candidate-37)·[EQ](#candidate-34), [A399](#a399) OneDrive, [후보33](#candidate-33) 상세 정보, [A45](#a45) 오피스 순서를 선택했다. |
 
 <a id="candidate-results"></a>

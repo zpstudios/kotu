@@ -110,6 +110,8 @@ public sealed partial class ExplorerFolderSizeService
         private readonly Dictionary<string, (long Revision, long Structural)> _touched =
             new(StringComparer.OrdinalIgnoreCase);
         private long _revision;
+        private (string Path, Guid Tree, long Revision)? _lastComparison;
+        public void SavedComparison(string path, Guid tree) => _lastComparison = (path, tree, _revision);
         private bool _touchedOverflow;
         public bool CanRestore(string path) => !_touchedOverflow && !Lost &&
             !_touched.Keys.Any(item => Within(item, path) || Within(path, item));
@@ -125,12 +127,18 @@ public sealed partial class ExplorerFolderSizeService
 
         public bool ChangesSince(string path, Guid tree, bool includeSiblings, Action<string, bool> notice)
         {
-            if (tree == Guid.Empty || _touchedOverflow || Lost ||
-                !owner._branches.TryGetValue(path, out var branch) || branch.SavedTree != tree) return false;
+            if (tree == Guid.Empty || _touchedOverflow || Lost) return false;
+            // 비교만 실행한 경우에도 마지막 저장 이후의 통지를 잇되 화면 LRU는 만들지 않는다.
+            long saved;
+            if (_lastComparison is { } compared && compared.Tree == tree &&
+                string.Equals(compared.Path, path, StringComparison.OrdinalIgnoreCase)) saved = compared.Revision;
+            else if (owner._branches.TryGetValue(path, out var branch) && branch.SavedTree == tree)
+                saved = branch.SavedRevision;
+            else return false;
             foreach (var (key, value) in _touched)
             {
-                if (value.Revision <= branch.SavedRevision || !includeSiblings && !Within(key, path)) continue;
-                notice(key, value.Structural > branch.SavedRevision);
+                if (value.Revision <= saved || !includeSiblings && !Within(key, path)) continue;
+                notice(key, value.Structural > saved);
             }
             return true;
         }

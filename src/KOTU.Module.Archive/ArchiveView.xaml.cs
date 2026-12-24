@@ -180,7 +180,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
         StatusText.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private readonly IArchiveBackend _backend = new SevenZipBackend();
+    private readonly SevenZipBackend _backend = new();
     private readonly KOTU.Core.Settings.ISettingsService _settings;
     private readonly string? _initialFile;
     private readonly IReadOnlyList<string> _initialPaths;
@@ -252,6 +252,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
             _viewGeneration++;
             _jobs.Jobs.Changed -= OnJobsChanged;
             _viewLifetime.Cancel(); // 관찰만 끝낸다. 앱 수명의 압축 작업은 취소하지 않는다.
+            ClosePreview();
             _cts?.Cancel();
             _viewDialog?.Hide();
             _viewDialog = null;
@@ -329,6 +330,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
                 }
 
                 _archivePath = path;
+                _previewIdentity = identity;
                 _root = ArchiveEntryTree.Build(entries);
                 _navStack.Clear();
                 _currentFolder = _root;
@@ -386,6 +388,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
 
     private void RefreshRows()
     {
+        ClosePreview();
         Rows.Clear();
         ArchiveHeaderInfo? header = null;
         if (_currentFolder is { } folder)
@@ -434,7 +437,8 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
     /// </summary>
     private void OnBackClick(object sender, RoutedEventArgs e)
     {
-        if (_navStack.Count > 0) NavigateBack();
+        if (_previewRow is not null) ClosePreview();
+        else if (_navStack.Count > 0) NavigateBack();
         else ContentCloseRequested?.Invoke();
     }
 
@@ -978,6 +982,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
     }
     private void SetBusy(bool busy, string? label)
     {
+        if (busy) ClosePreview();
         _busy = busy;
         OperationProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         // A249(v0.246.0) 확정 예외: "숨김 금지·비활성만" 정책에서 이 취소 버튼은 예외로 존치한다
@@ -1008,6 +1013,7 @@ public sealed partial class ArchiveView : UserControl, IArchiveDetailsSource, KO
         var hasArchive = !_busy && _root is not null;
         ExtractToButton.IsEnabled = hasArchive;
         ExtractHereButton.IsEnabled = hasArchive;
+        UpdatePreviewButton();
     }
 
     // ---------- 창 핸들 ----------

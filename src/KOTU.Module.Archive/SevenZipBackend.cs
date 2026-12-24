@@ -52,6 +52,37 @@ public sealed class SevenZipBackend : IArchiveBackend
         }
     }
 
+    internal byte[] ReadPreview(string archivePath, string path, long size, string? password, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var length = ArchivePreview.Validate(path, size);
+        EnsureLibrary();
+        try
+        {
+            using var extractor = CreateExtractor(archivePath, password);
+            var files = extractor.ArchiveFileData;
+            if (IsZip(archivePath) && files.Any(f => MojibakeDetector.LooksBroken(f.FileName)) &&
+                Cp949ZipReader.TryList(archivePath, password) is not null)
+                return Cp949ZipReader.ReadPreview(archivePath, path, length, password, token);
+
+            var file = ArchivePreview.Find(files, f => f.FileName, path, token);
+            if (file.IsDirectory || file.Size != (ulong)length)
+                throw new InvalidDataException("The entry changed. Reopen the archive.");
+            if (file.Encrypted && string.IsNullOrEmpty(password)) throw new ArchivePasswordException();
+            using var output = new PreviewOutput(length, token);
+            extractor.FileExtractionStarted += (_, e) =>
+            {
+                if (token.IsCancellationRequested) e.Cancel = true;
+            };
+            extractor.ExtractFile(file.Index, output);
+            return output.Complete();
+        }
+        catch (SevenZipException ex) when (IsPasswordError(ex, archivePath))
+        {
+            throw new ArchivePasswordException(ex);
+        }
+    }
+
     public void Extract(
         string archivePath,
         string targetDirectory,

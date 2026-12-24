@@ -84,8 +84,8 @@ public sealed partial class DocumentView
         FindBox.TextCompositionEnded += (_, _) => { _findComposing = false; QueueTextSearch(selectMatch: true); };
         ReplaceBox.TextCompositionStarted += (_, _) => _replaceComposing = true;
         ReplaceBox.TextCompositionEnded += (_, _) => _replaceComposing = false;
-        EditorBox.TextCompositionStarted += (_, _) => { if (_virtualEditor is not null) return; _editorComposing = true; InvalidateTextSearch(); };
-        EditorBox.TextCompositionEnded += (_, _) => { if (_virtualEditor is not null) return; _editorComposing = false; QueueTextSearch(); };
+        EditorBox.TextCompositionStarted += (_, _) => { if (_virtualEditor is not null) return; _editorComposing = true; InvalidateTextSearch(); CancelSplitRefresh(); };
+        EditorBox.TextCompositionEnded += (_, _) => { if (_virtualEditor is not null) return; _editorComposing = false; QueueTextSearch(); QueueSplitPreview(); };
         EditorBox.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSearchBodyPointerPressed), handledEventsToo: true);
         _searchInitialized = true;
         UpdateSearchAvailability();
@@ -132,6 +132,7 @@ public sealed partial class DocumentView
         _textRevision++;
         _textSnapshot = null;
         InvalidateTextSearch();
+        CancelSplitRefresh();
     }
 
     private void InvalidateTextSearch()

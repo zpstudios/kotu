@@ -371,6 +371,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
             ResumeTextSearch();
             RefreshActiveEditorSurface();
             if (_renderMode) EnterRenderMode();
+            else if (_splitPreview) QueueSplitPreview();
             CompleteReadyFocus();
             if (_virtualEditor is null && EditorBox.Visibility == Visibility.Visible && !_viewMode) FocusEditorForEditing();
             else if (XamlRoot is { } root && FocusManager.GetFocusedElement(root) is null) Focus(FocusState.Programmatic);
@@ -404,10 +405,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
             // A193: 분할 조립 루프도 같은 static 이벤트 — 같은 해제 의무(남기면 뷰 누수 +
             // 닫힌 뷰의 RenderStack 조작).
             StopRenderAppendLoop();
+            CancelSplitRefresh();
             // 일시 분리에서는 브라우저와 Undo를 보존한다. 소유자의 ReleaseContent가 영구 해제를 맡는다.
         };
 
         InitializeTextSearch();
+        if (!KOTU.Core.Integration.DistributionPolicy.IsStandalone)
+            NewFileButton.Loaded += (_, _) => DispatcherQueue.TryEnqueue(RefreshDrafts);
         if (context.FilePath is { } path)
             OpenInitialPathAsync(path);
         else
@@ -1171,6 +1175,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private void ApplyLoadedText(string path, LoadedText loaded)
     {
+        _recoveredName = null;
         var seq = _openSeq;
         CloseVirtualEditor(keepReadyFocus: true);
         _nativeRecovery = false;
@@ -1307,6 +1312,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private void OnNewFileClick(object sender, RoutedEventArgs e)
     {
+        if (_draftDialog) return;
         // 저장 흐름 진행 중(대화상자·쓰기 대기)이면 무시한다 — StartUntitled가 쓰기 중인 버퍼를
         // 갈아치우지 않게(SaveAsync·ConfirmCloseAsync의 같은 가드 관용구).
         if (_documentSession.IsSaving) return;
@@ -1340,7 +1346,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// 이 메서드 자체는 콘텐츠 위에서도 안전하지만 그 경우 내용 파기가 되므로,
     /// 미저장 가드는 여전히 호출자 몫이라는 계약을 유지한다.
     /// </summary>
-    private void StartUntitled()
+    private void StartUntitled(string? recoveredName = null)
     {
         var fromNewFileButton = _shownPath is null && !_untitled && XamlRoot is { } root &&
             ReferenceEquals(FocusManager.GetFocusedElement(root), NewFileButton);
@@ -1364,17 +1370,18 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         _lossyAtLoad = false;
         _lossyReason = RoundTripLoss.None;
 
-        _gutterDigits = DigitCount(1) + 1; // 빈 문서 = 1줄 — ApplyLoadedText와 같은 산식
+        _recoveredName = recoveredName;
+        _gutterDigits = DigitCount(recoveredName is null ? 1 : CountLines(EditorText)) + 1;
         UpdateEditorPadding();
 
         _loadingText = true; // 프로그램적 설정 — dirty 아님(ApplyLoadedText 관용구)
-        SetEditorText(string.Empty);
+        if (recoveredName is null) SetEditorText(string.Empty);
         _loadingText = false;
         _textSnapshot = null;
         _documentSession.Reset(string.Empty); // 무제의 기준과 디스크 스탬프를 함께 초기화한다.
         _dirtyTimer?.Stop();
         UpdateEditorReadOnly(); // A224 단일 산출 지점 — 무제는 잘림·뷰 모드 둘 다 아님 = 편집 가능
-        SetDirty(false);
+        if (recoveredName is null) SetDirty(false);
 
         EditorBox.Visibility = Visibility.Visible;
         _decor.Invalidate(); // A115: 표시 전환이 레이아웃에 반영된 뒤 장식을 다시 그린다
@@ -1391,6 +1398,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         UpdateViewToggle();
         SearchDocumentReady();
         UntitledOpened?.Invoke(); // 셸 동기화 — 탐색기 내림·드라이브 줄 숨김·제목 "KOTU - Untitled"
+        if (recoveredName is not null && !_contentReleased)
+        {
+            // 셸은 무제 진입 때 변경 표시를 초기화한다. 복구본은 빈 본문도 첫 저장 대상이다.
+            ResetChangeTracking();
+            TrackEdit(string.Empty, EditorText);
+            SetDirty(true);
+        }
         // A294: 곧바로 타이핑 가능하게. 종전의 직접 EditorBox.Focus는 두 분기 모두에서 무효였다 —
         // ① 새 창 분기: 트리 로드 전 호출(Focus = false), ② 자기 자리 분기: EditorBox가 Collapsed로
         // 시작해(XAML) "막 Visible로 바꾼 직후·레이아웃 전" 호출. 실패하면 재시도 표지를 세워
@@ -1706,6 +1720,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private void UpdateViewToggle()
     {
+        UpdateSplitButton();
         ViewToggleButton.IsEnabled = CanToggleViewMode;
         ViewToggleIcon.Glyph = _viewMode ? "\uE70F" : "\uE890"; // Edit / View
         ToolTipService.SetToolTip(ViewToggleButton,
@@ -1798,6 +1813,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private async void EnterRenderMode()
     {
+        CloseSplitPreview();
         _renderMode = true;
         _viewMode = true; // A224: 렌더는 뷰 모드의 md 구현 — 두 표지는 함께 선다(불변식)
         _renderBlocks = null; // A211 배치 5: 파싱 완료 전까지는 판에 모델이 없다(인쇄는 원문 갈래)
@@ -1861,25 +1877,33 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// 크래시 — 함정 3): 조각 조립 예외 = 부분 조립물 전체를 버리고 원문 폴백으로 교체 + 루프
     /// 중단(부분 렌더 잔존 금지 — EnterRenderMode 첫 조각의 폴백 계약과 동일).
     /// </summary>
-    private void StartRenderAppendLoop(int seq, IReadOnlyList<MdBlock> blocks, int start, string text)
+    private void StartRenderAppendLoop(int seq, IReadOnlyList<MdBlock> blocks, int start, string text,
+        StackPanel? staging = null)
     {
         StopRenderAppendLoop(); // 방어: 직전 루프가 남아 있으면 먼저 해제(DeferApplyAfterRender 관용구)
         if (!IsLoaded || _contentReleased) return;
 
         var next = start;
+        EventHandler<object>? owner = null;
+        owner = OnTick;
         void OnTick(object? sender, object? e)
         {
             try
             {
+                if (!ReferenceEquals(_renderAppendHandler, owner)) return;
                 if (seq != _renderSeq)
                 {
-                    StopRenderAppendLoop(); // 그새 토글·파일 전환·재진입 — 낡은 블록을 붙이지 않는다
+                    StopRenderAppendLoop();
                     return;
                 }
                 var count = MarkdownRenderBatch.Count(blocks, next, RenderChunkBlocks);
-                MarkdownRenderer.AppendRange(RenderStack, blocks, next, count);
+                MarkdownRenderer.AppendRange(staging ?? RenderStack, blocks, next, count);
                 next += count;
-                if (next >= blocks.Count) StopRenderAppendLoop(); // 완료 — 더 깨울 이유가 없다
+                if (next >= blocks.Count)
+                {
+                    StopRenderAppendLoop();
+                    if (staging is not null) PublishSplitPreview(staging);
+                }
             }
             catch (Exception)
             {
@@ -1887,8 +1911,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
                 ApplyPlainTextFallback(text); // 자체 최후 방어까지 있어 여기서 다시 던지지 않는다
             }
         }
-        _renderAppendHandler = OnTick;
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnTick;
+        _renderAppendHandler = owner;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += owner;
     }
 
     /// <summary>A193: 분할 조립 루프 해제의 단일 지점 — 구독 해제 + 표지 소거(루프 없으면 무동작).
@@ -1962,6 +1986,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// </summary>
     private void ResetRenderState(bool eligible)
     {
+        CloseSplitPreview();
         _renderSeq++; // 보류 중 파싱 무산(A193: 분할 조립 루프의 seq 대조도 이걸로 무산된다)
         StopRenderAppendLoop(); // A193: 루프 명시 해제 — 아래 Clear 이후 append가 성립할 수 없다
         ResetHtmlViewState(); // A248: HTML 판도 같은 공통 선행 단계에서 함께 리셋한다(호출 전수 동일)
@@ -2246,6 +2271,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
     private async void OpenPdf(string path)
     {
+        _recoveredName = null;
         PdfFindBar.SetSource(null);
         CloseVirtualEditor();
         _performance?.Stop("surface-changed");
@@ -2769,6 +2795,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         // TextChanging에서 이미 무효화했다. 그 뒤 선택·장식이 읽은 최신 스냅샷과 줄 색인을 재사용한다.
         // 비동기 TextChanged가 늦게 오거나 치환이 직접 호출해도 새로운 편집 리비전은 만들지 않는다.
         QueueTextSearch();
+        QueueSplitPreview();
         UpdateTextPosition();
         // A343 ⓑ: _capped도 잘림과 같은 비대상 — 더티가 서지 않으니 저장 버튼·닫기 가드가 조용하다.
         if (_loadingText || (_path is null && !_untitled) || _truncated || _capped) return; // A189: 무제도 더티 추적
@@ -2786,7 +2813,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     }
 
     /// <summary>ⓒ 판정 본체: 에디터 내용을 \n 정규화해 기준 텍스트와 비교한다.</summary>
-    private bool EditorMatchesBaseline() => _documentSession.MatchesBaseline(NormalizeNewlines(EditorText, _performance?.Data));
+    private bool EditorMatchesBaseline() => _recoveredName is null &&
+        _documentSession.MatchesBaseline(NormalizeNewlines(EditorText, _performance?.Data));
 
     /// <summary>ⓒ 즉시 재판정(디바운스 없이) — 저장 성공 재기준화 직후에 쓴다.</summary>
     private void RecomputeDirty()
@@ -2943,6 +2971,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         ModifiedText.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
         var changed = _dirty != dirty;
         _dirty = dirty;
+        if (dirty) ScheduleDraft();
+        else ClearDraft();
         UpdateSaveAvailability();
         if (!changed) return; // 값 무변경이면 셸 통지를 생략한다.
         UnsavedChanged?.Invoke(dirty);
@@ -3073,7 +3103,9 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
 
             if (result.Verified)
             {
-                return CommitSave(operation, path, savedAs, bytes, normalized, result.Stamp);
+                if (!CommitSave(operation, path, savedAs, bytes, normalized, result.Stamp)) return false;
+                await _draftCleanup;
+                return _documentSession.IsCurrentSave(operation);
             }
 
             // ⓐ 실패: 디스크가 의심 상태고 버퍼가 정본이다 — 더티를 유지한 채 선택지를 준다.
@@ -3102,6 +3134,8 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     {
         if (!savedAs && path != _path) return false;
         if (!_documentSession.TryCommitSave(operation, normalizedText, stamp)) return false;
+        _recoveredName = null;
+        // 쓰기 중 들어온 더 최신 초안은 유지한다. 아래 RecomputeDirty가 원복을 확인한 경우에만 지운다.
 
         if (path != _path)
         {
@@ -3116,6 +3150,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
             // 자격의 단일 출처를 지키는 방어라 축을 빠뜨리지 않는다(_truncated와 같은 이유).
             _renderEligible = IsMarkdownPath(path) && !_truncated && !_capped
                 && EditorText.Length <= LargeDocumentChars;
+            if (!_renderEligible) CloseSplitPreview();
             if ((_renderMode && !_renderEligible) || (_htmlMode && !IsHtmlPath(path)))
             {
                 _renderSeq++;
@@ -3296,16 +3331,20 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         get
         {
             SettlePendingDirtyCheck();
-            return _virtualEditor is not null || _virtualSaveBarrierInProgress || _dirty || _documentSession.IsSaving;
+            return _virtualEditor is not null || _virtualSaveBarrierInProgress || _dirty || _documentSession.IsSaving
+                || !_draftCleanup.IsCompletedSuccessfully || _draftCleanupFailed || _draftDialog;
         }
     }
 
     /// <summary>저장/버리기/취소 확인. 셸이 뷰 교체·창 닫기 전에 부르고, 뷰 내부 열기도 직접 부른다.</summary>
-    public Task<bool> ConfirmCloseAsync() => _virtualEditor is not null ? ConfirmVirtualCloseAsync() : ConfirmCloseCoreAsync();
+    public Task<bool> ConfirmCloseAsync() => _draftDialog ? Task.FromResult(false) :
+        _virtualEditor is not null ? ConfirmVirtualCloseAsync() : ConfirmCloseCoreAsync();
 
     private async Task<bool> ConfirmCloseCoreAsync()
     {
+        if (_draftDialog) return false;
         if (!HasUnsavedChanges) return true; // 보류 중 ⓒ 판정 확정 포함
+        if (!_dirty && !_documentSession.IsSaving) return await ConfirmDraftRemovalAsync();
         // ContentDialog는 동시 1개 — 저장 흐름(_documentSession.IsSaving)이 떠 있으면 닫기 보류
         // (둘째 ShowAsync는 예외를 던진다). A267: New 분기 다이얼로그가 폐기되어
         // 이 가드에 합류시켰던 _newFileConfirmInProgress도 함께 제거됐다.
@@ -3326,8 +3365,9 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         return await dialog.ShowAsync() switch
         {
             ContentDialogResult.Primary => await SaveAsync()
+                && !_draftCleanupFailed
                 && _documentSession.CanClose(NormalizeNewlines(EditorText, _performance?.Data)),
-            ContentDialogResult.Secondary => true,            // 버리기
+            ContentDialogResult.Secondary => await ConfirmDraftRemovalAsync(),
             _ => false,                                       // 취소
         };
     }

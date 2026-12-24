@@ -11,7 +11,7 @@ public sealed partial class ThumbnailExplorer
     private long _menuGeneration;
     private bool _menuCommandPending;
     private const string StaleMenuNotice = "The folder view or selection changed. Open the menu again";
-    private enum MenuCommand { Open, OpenNew, Shell, CopyPath, Cut, Copy, Paste, Rename, Delete, Details, Largest }
+    private enum MenuCommand { Open, OpenNew, Shell, CopyPath, Cut, Copy, Paste, Rename, Delete, Details, Largest, SizeChanges, Search, Compare }
     private sealed record MenuIntent(ExplorerMenuTarget Target, SelectorItem Row, ExplorerEntryVm Vm,
         ListViewBase Surface, int ShowSequence);
 
@@ -36,7 +36,12 @@ public sealed partial class ThumbnailExplorer
             Add("Open in Windows Explorer", "\uE8A7", MenuCommand.Shell);
             Add("Copy path", "\uE8C8", MenuCommand.CopyPath);
         }
-        else Add("Open in new instance", "\uE8A7", MenuCommand.OpenNew);
+        else
+        {
+            Add("Open in new instance", "\uE8A7", MenuCommand.OpenNew);
+            if (ExplorerComparison.IsPair(target.Working))
+                Add("Compare…", "\uE8AB", MenuCommand.Compare, ColumnSession is not null);
+        }
         Separator();
         var scope = target.Clicked.IsFolder ? $" ({target.ScopeLabel})" : "";
         Add("Cut" + scope, "\uE8C6", MenuCommand.Cut);
@@ -50,13 +55,16 @@ public sealed partial class ThumbnailExplorer
         {
             Separator();
             Add("Largest items…", "\uE9D2", MenuCommand.Largest, ColumnSession is not null);
+            Add("Size changes…", "\uE81C", MenuCommand.SizeChanges, ColumnSession is not null);
+            Add("Search subfolders…", "\uE721", MenuCommand.Search, ColumnSession is not null);
             Add("Show details", "\uE946", MenuCommand.Details);
         }
         Separator();
         flyout.Items.Add(MakeUncheckAllMenuItem());
     }
 
-    private static bool UsesWorkingSet(MenuCommand command) => command is MenuCommand.Cut or MenuCommand.Copy or MenuCommand.Delete;
+    private static bool UsesWorkingSet(MenuCommand command) =>
+        command is MenuCommand.Cut or MenuCommand.Copy or MenuCommand.Delete or MenuCommand.Compare;
 
     private bool MenuStillCurrent(MenuIntent intent, MenuCommand command) =>
         IsLoaded && IsVisibleSurface() && !_parentNavigationPending &&
@@ -68,6 +76,20 @@ public sealed partial class ThumbnailExplorer
     private async Task<bool> ValidateMenuAsync(MenuIntent intent, MenuCommand command)
     {
         if (!MenuStillCurrent(intent, command)) { ShowNotice(StaleMenuNotice); return false; }
+        // Comparison validates both paths from the volume down on its cancellable worker.
+        if (command == MenuCommand.Compare) return ExplorerComparison.IsPair(intent.Target.Working);
+        if (command == MenuCommand.Search)
+        {
+            // Reject UNC, links and placeholders before even the ordinary menu identity probe.
+            if (!await ExplorerFileSearch.CanUseAsync(intent.Target.Clicked))
+            {
+                ShowNotice("Choose a local folder without links or online-only items in its path.");
+                return false;
+            }
+            if (MenuStillCurrent(intent, command)) return true;
+            ShowNotice(StaleMenuNotice);
+            return false;
+        }
         var entries = UsesWorkingSet(command) ? intent.Target.Working : [intent.Target.Clicked];
         var error = await Task.Run(() => ExplorerMenuValidation.Validate(entries, ExplorerMenuValidation.ReadIdentity));
         if (!MenuStillCurrent(intent, command)) { ShowNotice(StaleMenuNotice); return false; }
@@ -144,7 +166,14 @@ public sealed partial class ThumbnailExplorer
                     ShowDetailsRequested?.Invoke(); // selection event plus the same S1/S4 info-panel route
                     break;
                 case MenuCommand.Largest:
-                    await ShowLargestItemsAsync(intent);
+                case MenuCommand.SizeChanges:
+                    await ShowFolderSizesAsync(intent, command);
+                    break;
+                case MenuCommand.Search:
+                    await ShowFileSearchAsync(intent);
+                    break;
+                case MenuCommand.Compare:
+                    await ShowComparisonAsync(intent);
                     break;
             }
         }

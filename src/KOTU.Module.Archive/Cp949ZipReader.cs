@@ -48,6 +48,26 @@ internal static class Cp949ZipReader
         }
     }
 
+    internal static byte[] ReadPreview(string archivePath, string path, int size, string? password, CancellationToken token)
+    {
+        using var zip = ZipArchive.Open(archivePath, CreateOptions(password));
+        var entry = ArchivePreview.Find(zip.Entries, e => e.Key, path, token);
+        if (entry.IsDirectory || entry.Size != size)
+            throw new InvalidDataException("The entry changed. Reopen the archive.");
+        if (entry.IsEncrypted && string.IsNullOrEmpty(password)) throw new ArchivePasswordException();
+        using var output = new PreviewOutput(size, token);
+        try
+        {
+            using var input = entry.OpenEntryStream();
+            input.CopyTo(output);
+        }
+        catch (Exception ex) when (entry.IsEncrypted && !token.IsCancellationRequested && ex is not InvalidDataException)
+        {
+            throw new ArchivePasswordException(ex);
+        }
+        return output.Complete();
+    }
+
     /// <summary>CP949 해석으로 해제. 항목명 필터는 목록과 같은 정규화 규칙을 쓴다.</summary>
     public static void Extract(
         string archivePath,

@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.442.18.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.443.0.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -234,10 +234,14 @@ Eight modules. Switch between them from the menu at the bottom left.
 
 ### 2.4 Document — plain text
 
-- `.txt .md .markdown .log .ini` open in an editable text box. `.html .htm` open as a rendered web
+In a Markdown file, choose the pencil button to edit, then **Split** to see the source on the left and the formatted preview on the right. The preview updates after you pause typing, including unsaved edits. Choose **Single** to return to the editor alone.
+
+The installed app keeps a local recovery copy of unsaved text after a pause in typing, protected for your Windows account. After an unexpected exit, open **Start → Document** without a file. Choose **Recover** and select a draft. It opens as an untitled copy. Save it to a location you choose. The last few edits may be missing. Recovery supports up to 1,048,576 characters and is unavailable in Standalone.
+
+- `.txt .log .ini` open in an editable text box. `.html .htm` open as a rendered web
   page first (see below); the view button takes you to the source.
-- **The module brings four buttons of its own to the bottom bar**, just right of the window's menu
-  and **Open file** buttons, in this order: **New text file**, **Save**, **Print** and the **view**
+- **Document controls appear on the bottom bar**, just right of the window's menu
+  and **Open file** buttons. They include **New text file**, **Save**, **Print** and the **view**
   toggle. Opening a document is the window's own **Open file** button — a document with unsaved
   changes still asks before it gives way. *New text file* is always available. With nothing open
   it starts an empty `Untitled` document in place; while a document or PDF is open it leaves that
@@ -377,6 +381,8 @@ editor either way.
   and the rhwp renderer for page previews. The full bilingual format notice is included with the app.
 
 ### 2.6 Archive
+
+Select one text file, image or PDF and choose **Preview** to read it in KOTU. Use **Previous** and **Next** to turn PDF pages. Choose **Close preview** to return to the list. The size limit is 1 MiB for text and 32 MiB for images and PDFs.
 
 When you open an archive, look for the zipped folder icon above the list. The header shows the archive name and your current path. A label such as **ZIP archive · 1 file** counts only the folders and files at that level. Hover over a shortened path to see it in full.
 
@@ -753,6 +759,12 @@ Entering or leaving full screen keeps the panel arrangement ([1.1](#11-screen-mo
 ## 5. The built-in file browser
 
 Subfolders use the **List** or **Preview** view saved for the nearest parent folder unless they have their own saved view. If no folder in the path has a saved view, KOTU opens the Preview grid.
+
+Right-click a folder and choose **Size changes…** to save the first complete count. Open it again to see the net change and up to ten files with the largest changes. A move counts as a removal and an addition. Choose **Use current as baseline** to start a new comparison.
+
+Choose **Search subfolders…**, combine part of a name, extensions such as txt and md, byte sizes and modified dates (yyyy-MM-dd), then press **Search**. Changing a filter updates the results. Select a match and choose **Open file** or **Go to folder**. The local search skips online-only entries and links and shows up to 10,000 files.
+
+Check two images or two text files, right-click either file and choose **Compare…**. Zoom both images with the slider and drag either preview to pan both. Choose **Fit** to reset. Text comparisons show additions, removals and edits with line numbers. Clear **Changes only** to see surrounding lines.
 
 Right-click a folder and choose **Largest items…** to see its ten largest immediate files and
 folders together. Each folder includes the files beneath it. The central **List** view also
