@@ -18,6 +18,10 @@
 
 `r01`의 입력 1,017개로 로컬 8그룹 시험 2,001개를 통과했다. `local-build-verification.json`에서 검수판과 Standalone의 구분을 확인했으며 네이티브 녹화 엔진 재사용은 로컬 한정이다. `p02` 계측 삽입 전 입력과 제품 소스가 일치했다. 계측 없는 `final-*`에서 클릭 전 Enter, 실행 취소, 30,000번째 줄의 고유 문구 표시와 정상 종료를 확인했다. 시험 자료 해시 유지, 남은 검수 초안 0개, 검수판 설정 28개 원문 복원과 정식판 설정 불변을 확인했다.
 
+제품 `76d829014b6a6650836a1c4d443f21015ab90b58`의 [build](https://github.com/zpstudios/kotu/actions/runs/51727490463/job/159908467944)와 [release](https://github.com/zpstudios/kotu/actions/runs/51727490424/job/159908468221)에서 각각 8그룹 2,001시험이 통과했다. `official-ci.json`과 `official-release/verification.json`에서 [공식 v0.443.1](https://github.com/zpstudios/kotu/releases/tag/v0.443.1) 태그·최신 버전·본문·8자산 목록, 정식 실행점, Setup·Full·Delta와 3개 피드 지문을 확인했다. Portable·Standalone은 공개 자산 정보만 확인했다.
+
+`official-before-0.jpg`의 하드웨어 화면에 미저장 작업 표시가 없어 정상 종료했다. 창 크기·위치 네 값의 변경을 보존하고 [교체 전 백업](#protected-material)과 기존 보호 기록 44개를 대조했다. 공식 Setup 종료 코드 0, `installed-release-after-start.json`에서 공식 파일 1,188개·451,708,226바이트와 도우미 두 경로 해시 일치, 미대응 파일 0개, 재시작 뒤 설정 52개 중 update.lastCheckedAt만 변경, 시작 오류 기록 없음을 확인했다. `official-after-0.jpg`와 `official-refresh-0.jpg`에서 정식판 한 창의 하드웨어 그래프가 갱신됐다.
+
 <a id="a461-tools"></a>
 ### A461 폴더 변화·검색·압축 미리보기·비교·텍스트 편집
 
@@ -330,6 +334,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.443.0 교체 전 설치·설정 백업 | `artifacts/a447-startup-bound/pre-update-backup/`의 1,189파일·451,709,366바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.1.json`을 대조했다. |
 | v0.442.18 교체 전 설치·설정 백업 | `artifacts/a461-tools/pre-update-backup/`의 1,189파일·451,549,327바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.0.json`을 대조했다. |
 | v0.442.17 교체 전 설치·설정 백업 | `artifacts/a460-sequence/pre-update-backup/`의 1,189파일·451,490,828바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.18.json`을 대조했다. |
 | v0.442.16 교체 전 설치·설정 백업 | `artifacts/a459-sequence/pre-update-backup/`의 1,189파일·451,478,029바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.17.json`을 대조했다. |
