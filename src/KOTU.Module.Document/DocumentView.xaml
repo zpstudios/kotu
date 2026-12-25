@@ -111,6 +111,7 @@
                             <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="{ThemeResource SystemColorGrayTextColor}" />
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
+                    <SolidColorBrush x:Key="EditorSelectionInk" Color="{ThemeResource SystemColorHighlightTextColor}" />
                 </ResourceDictionary>
             </TextBox.Resources>
         </TextBox>

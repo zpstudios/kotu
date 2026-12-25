@@ -13,6 +13,8 @@ namespace KOTU.Module.Document;
 /// A115(v0.142.0): 에디터 장식 레이어 — ① 각 줄 폰트 상단·하단 경계의 라인 가이드
 /// ② 비가시 문자 표시(줄바꿈 ¶ · 파일 끝 ·EOF). 캔버스는 EditorBox와 같은 칸에 z 위로 겹치고
 /// IsHitTestVisible=False라 포커스·입력·편집(A113 더티/저장 흐름)에 일절 관여하지 않는다.
+/// A447: 긴 문서의 아래쪽에서는 기본 편집기가 빠뜨리는 본문도 이 캔버스가 표시한다.
+/// 글자 레이어는 장식 토글·대용량 장식 억제와 독립적이다. 같은 스크롤 예약과 좌표 캐시를 쓴다.
 ///
 /// <b>좌표 출처</b> = TextBox.GetRectFromCharacterIndex(WinAppSDK 공식 API) — 반환 Rect는
 /// TextBox 로컬(뷰포트) 좌표로 스크롤을 이미 반영한다. 줄 위치·높이를 전부 이 실측값으로
@@ -92,7 +94,7 @@ namespace KOTU.Module.Document;
 /// 렌더는 뷰포트 안 줄만 걷고(첫 표시 인덱스 이진 탐색 + 줄 단위 지수/이진 전진),
 /// TextChanged에서는 플래그만 세운다(A113 디바운스 경로에 무게를 얹지 않는다).
 /// </summary>
-internal sealed class EditorDecor
+internal sealed partial class EditorDecor
 {
     // ---- 체감 조정 지점(색·불투명도·글리프 전부 여기 한 곳) ----
     // 가이드는 본문 위에 얹히는 레이어라 아주 옅어야 한다(사양 ③). 0.08은 글자 위에서 대비가
@@ -167,7 +169,9 @@ internal sealed class EditorDecor
     private long _rectCalls;
     private long _rectTicks;
     private long _rectMaxTicks;
-    internal bool IsDisabled => _disabled || _experimentSuppressed || _unloaded;
+    private bool _largeDocument;
+    private bool RenderingStopped => _disabled || _experimentSuppressed || _unloaded;
+    internal bool IsDisabled => RenderingStopped || _largeDocument;
     private int _hookAttempts;     // 레이아웃이 끝났는데도 ScrollViewer가 없으면 포기하는 카운터
     private bool _pending;         // 다음 LayoutUpdated가 최신 배치를 확인하고 병합 예약기로 전달
     private SolidColorBrush _brush;
@@ -287,6 +291,11 @@ internal sealed class EditorDecor
 
         // 플래그만 — 무게 금지(A113). 전문 스냅샷 무효화는 소유자(DocumentView)가 한다(A142 ①ⓑ).
         _editor.TextChanged += (_, _) => Invalidate();
+        _editor.SelectionChanged += (_, _) =>
+        {
+            if (!RenderingStopped && _inkPresenter is not null)
+                _renderScheduler.Request(TextPerfEvent.DecorLayout);
+        };
         _editor.SizeChanged += (_, _) => { UpdateClip(); Invalidate(); };
         // A142 ③: 창(뷰) 폭이 바뀌어도 에디터 쪽 SizeChanged가 안 오는 구간(당시 MaxWidth 초과
         // 폭)을 메우던 구독이다. A181에서 폭 제한이 사라져 둘은 함께 리사이즈되지만, 렌더 산술이
@@ -314,9 +323,8 @@ internal sealed class EditorDecor
 
     /// <summary>본문 전경을 따른다 — Light의 검정 Editing 바탕과 고대비도 같은 대비를 유지한다.</summary>
     private SolidColorBrush MakeBrush() =>
-        // 같은 브러시의 Color 변경도 즉시 전파되도록 색을 복제하지 않는다.
         _editor.Foreground as SolidColorBrush ??
-            new(_themeSource.ActualTheme == ElementTheme.Dark ? Colors.White : Colors.Black);
+        new(_themeSource.ActualTheme == ElementTheme.Dark ? Colors.White : Colors.Black);
 
     internal void RefreshAppearance()
     {
@@ -324,13 +332,14 @@ internal sealed class EditorDecor
         foreach (var guide in _guides) guide.Fill = _brush;
         foreach (var marker in _markers) marker.Foreground = _brush;
         foreach (var number in _numbers) number.Foreground = _brush;
+        foreach (var run in _inkRuns) run.Foreground = _brush;
         Invalidate();
     }
 
     /// <summary>텍스트·크기·모드 변경 공용 진입점 — 다음 레이아웃 반영 후 다시 그린다.</summary>
     public void Invalidate()
     {
-        if (!IsDisabled) _pending = true;
+        if (!RenderingStopped) _pending = true;
     }
 
     internal void SetPerformance(TextPerformanceData? performance, bool suppress)
@@ -361,6 +370,7 @@ internal sealed class EditorDecor
         if (_scroll is { } scroll) scroll.ViewChanged -= OnScrollViewChanged;
         _scroll = null;
         _performance = null;
+        ClearViewportInk();
     }
 
     internal void Resume()
@@ -437,13 +447,13 @@ internal sealed class EditorDecor
 
     /// <summary>
     /// A177 ⓑ: 대용량 문서(임계 = DocumentView.LargeDocumentChars) — 장식(가이드·거터·¶/EOF)을
-    /// 뷰 수명 동안 통째로 끈다. 실패 폴백(Disable)과 같은 기계의 재사용이다: 이후 Invalidate·
-    /// Render는 전부 무동작이고, Text 대입 전에 불리면 스크롤 훅(ViewChanged)을 걸기도 전이라
-    /// 스크롤마다 도는 실측(GetRectFromCharacterIndex)·편집마다 도는 줄 색인 전수 스캔
-    /// (EnsureLineStarts) 비용이 0이 된다. 켜는 길은 없다(폴백과 같은 일방향) — 파일 열기마다
-    /// 뷰(와 이 장식기)가 새로 만들어지므로 작은 파일은 자연히 켜진 채 시작한다.
+    /// 뷰 수명 동안 끈다. 줄 색인·장식은 생략하되 아래쪽 본문을 표시할 스크롤 훅은 유지한다.
     /// </summary>
-    public void DisableForLargeDocument() => Disable();
+    public void DisableForLargeDocument()
+    {
+        _largeDocument = true;
+        _performance?.Event(TextPerfEvent.DecorDisabled);
+    }
 
     private void RenderImmediately(TextPerfEvent trigger)
     {
@@ -454,7 +464,7 @@ internal sealed class EditorDecor
     /// <summary>예약기가 호출하는 실제 렌더. 어떤 예외든 장식만 끈다 — 에디터 본기능 무영향.</summary>
     private void Render(TextPerfEvent trigger)
     {
-        if (IsDisabled) return;
+        if (RenderingStopped) return;
         var performance = _performance is { IsActive: true } active ? active : null;
         performance?.Event(trigger);
         using var measurement = performance?.Measure(TextPerfMetric.DecorPass);
@@ -497,11 +507,6 @@ internal sealed class EditorDecor
     private void RenderCore()
     {
         _rectCache.Clear(); // 패스마다 폐기 — 스크롤·편집·배율의 옛 좌표를 재사용하지 않는다.
-        if (!_showGuides && !MarksOn && !_diagOn)
-        {
-            ClearVisual();
-            return;
-        }
         if (_editor.Visibility != Visibility.Visible)
         {
             ClearVisual(); // PDF 모드·빈 화면 — 장식 없음(사양)
@@ -509,13 +514,20 @@ internal sealed class EditorDecor
         }
         var vw = _editor.ActualWidth;
         var vh = _editor.ActualHeight;
-        var text = _textProvider(); // A142 ①ⓑ: 편집당 1회 스냅샷 — 여기서 전문 재복사가 일어나지 않는다
-        if (text.Length == 0 || vw <= 0 || vh <= 0)
+        if (vw <= 0 || vh <= 0 || !EnsureScrollHook())
         {
-            ClearVisual(); // 0바이트 파일은 잴 문자가 없어 EOF 표지도 못 그린다(한계 — 보고됨)
+            ClearVisual();
             return;
         }
-        if (!EnsureScrollHook())
+        var decorate = !_largeDocument && (_showGuides || MarksOn || _diagOn);
+        var ink = EditorViewportInk.Needed(_scroll!.VerticalOffset, vh, _editor.XamlRoot?.RasterizationScale ?? 1);
+        if (!ink && !decorate)
+        {
+            ClearVisual();
+            return;
+        }
+        var text = _textProvider(); // A142 ①ⓑ: 편집당 1회 스냅샷 — 여기서 전문 재복사가 일어나지 않는다
+        if (text.Length == 0)
         {
             ClearVisual();
             return;
@@ -531,6 +543,15 @@ internal sealed class EditorDecor
                 _originChecked = true;
             }
             if (_contentRelative) _yShift = -scroll.VerticalOffset;
+        }
+
+        var first = FirstVisibleIndex(text.Length);
+        if (ink) DrawViewportInk(text, first, vh);
+        else ClearViewportInk();
+        if (!decorate)
+        {
+            ClearDecorations();
+            return;
         }
 
         BeginPass();
@@ -572,7 +593,7 @@ internal sealed class EditorDecor
         var gutterX = Math.Max(-margin, pad.Left - GutterTextGap * _scale - gutterWidth);
         var gutterVisible = _showGuides && gutterX + gutterWidth <= pad.Left - GutterMinTextGap * _scale;
 
-        var idx = FirstVisibleIndex(len);
+        var idx = first;
         var line = idx >= 0 ? LineIndexOf(idx) : 0; // 첫 표시 줄이 속한 논리 줄(0-base)
         // A287: 직전 시각적 줄의 윗변 Y — 실측 줄 간격(stepHere) 산출용. 캐럿 상자의 Height는
         // 실제 줄 간격보다 클 수 있으므로(2026-08-29 실측: 높이 24 vs 간격 16) 간격은 인접 줄의
@@ -1219,6 +1240,12 @@ internal sealed class EditorDecor
 
     private void ClearVisual()
     {
+        ClearViewportInk();
+        ClearDecorations();
+    }
+
+    private void ClearDecorations()
+    {
         BeginPass();
         EndPass();
         // A285: 장식이 안 그려지는 상태(빈 문서·PDF 모드·폴백 오프)면 계측 오버레이도 걷는다 —
@@ -1384,7 +1411,7 @@ internal sealed class EditorDecor
     /// </summary>
     private void OnScrollViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
-        if (IsDisabled) return;
+        if (RenderingStopped) return;
         _renderScheduler.Request(e.IsIntermediate
             ? TextPerfEvent.DecorScrollTimer : TextPerfEvent.DecorScrollFinal);
     }

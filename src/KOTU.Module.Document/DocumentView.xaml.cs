@@ -146,9 +146,9 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// ⓐ Text 대입을 "로딩 표시가 담긴 첫 프레임이 제출된 뒤"로 미룬다(DeferApplyAfterRender) —
     ///    종전에는 파일 인자 시작 시 대입(수 초 UI 점유)이 첫 표시보다 먼저 와 "창 프레임만 뜨고
     ///    내부가 안 그려지는" 기동 블로킹이 있었다(A178 매끄러움 원칙의 1호 적용).
-    /// ⓑ 장식(A115 가이드·A142 거터·¶/EOF)을 뷰 수명 동안 끈다(EditorDecor.DisableForLargeDocument) —
-    ///    스크롤 렌더 패스마다 도는 GetRectFromCharacterIndex 실측과 편집마다 도는 줄 색인
-    ///    전수 스캔(EnsureLineStarts)이 대용량 스크롤 지연의 잔여 원인이었다.
+    /// ⓑ 장식(A115 가이드·A142 거터·¶/EOF)을 뷰 수명 동안 끈다(EditorDecor.DisableForLargeDocument).
+    ///    A447의 기본 편집기 본문 보완은 아래쪽에서만 화면 안 문자 위치를 측정한다.
+    ///    대용량 경로에서 장식용 줄 색인을 만들지 않는다.
     /// 값 근거: A177 사양의 제안 임계 1MB 그대로(ASCII/UTF-8에서 1M 문자 ≈ 1MB). 잘림 상한
     /// (MaxBytes 4MB)의 1/4 지점이라 잘림 직전의 최악 구간 전체가 보호권에 들어온다.
     /// A343 ⓑ(v0.333.0): ⓒ <b>편집기 대입 상한</b>으로도 쓴다 — 이 임계를 넘는 문서는 워커
@@ -1114,8 +1114,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         // 종전의 길이 비교만으로는 이 갈래를 놓친다(장식 오프가 통째로 새는 자리).
         if (IsLargeDocument(loaded))
         {
-            // A177 ⓑ: 장식 오프는 대입보다 먼저 — 대입이 쏘는 TextChanged→Invalidate부터 전부
-            // 무동작이 되고, 스크롤 훅(ViewChanged)은 아예 걸리지도 않는다.
+            // A177 ⓑ: 대입 전에 장식을 끈다. 긴 문서 아래쪽의 본문 표시만 계속 스크롤을 따른다.
             if (_performance?.Options.Decor != 1) _decor.DisableForLargeDocument();
             // A177 ⓐ: 대입은 로딩 표시 프레임이 제출된 뒤로 미룬다(A343 ⓑ 이후 대입량이 상한
             // 1M자로 닫혀 수 초가 아니라 수백 ms급이지만, 로딩 문구를 먼저 보이는 편이 낫다 —
