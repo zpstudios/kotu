@@ -3,25 +3,25 @@ namespace KOTU.DocumentModel;
 /// <summary>네이티브 초기 대입 생략을 허용하는 좁은 본문 범위.</summary>
 public static class InitialEditorText
 {
-    // 두 준비 단계 중 실패가 확인되면 나머지 대기를 중단한다. 이후 완료되는 실패도 관찰한다.
+    // 파일과 브라우저는 배치 전에 시작한 같은 시한을 사용한다. 어느 쪽이든 실패하면 즉시 반환한다.
     public static async Task<string> WaitForStartupAsync(Task<string?> files, Task browser, CancellationToken token)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var both = Task.WhenAll(files, browser);
         try
         {
-            var first = await Task.WhenAny(files, browser).WaitAsync(timeout.Token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var first = await Task.WhenAny(files, browser).WaitAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             await first.ConfigureAwait(false);
             if (ReferenceEquals(first, files) && await files.ConfigureAwait(false) is null)
                 throw new FileNotFoundException("The local editor files are incomplete.");
-            await both.WaitAsync(timeout.Token).ConfigureAwait(false);
+            await both.WaitAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             return await files.ConfigureAwait(false) ?? throw new FileNotFoundException("The local editor files are incomplete.");
         }
         catch
         {
-            _ = both.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            EditorStartupDeadline.ObserveFailure(both);
             throw;
         }
     }

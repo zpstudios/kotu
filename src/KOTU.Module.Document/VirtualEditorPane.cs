@@ -16,6 +16,8 @@ internal sealed partial class VirtualEditorPane : UserControl
     private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _layout = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private EditorStartupDeadline? _startup;
+    private Task? _browserCreation;
     private WebView2? _view;
     private EditorBrowserHold? _browser;
     private readonly EditorSurfaceLifetime _surfaceLifetime = new();
@@ -46,6 +48,9 @@ internal sealed partial class VirtualEditorPane : UserControl
         Buffer = new(text);
         _requests = new(Buffer.Epoch);
         _messages = new(Buffer.Epoch);
+        // 초기 단계의 실패·닫기 때는 뒤의 신호를 기다리는 호출자가 없을 수도 있다.
+        EditorStartupDeadline.ObserveFailure(_ready.Task);
+        EditorStartupDeadline.ObserveFailure(_loaded.Task);
         Tag = KOTU.Input.HotkeySupport.VirtualTextInputTag;
         IsTabStop = false;
         SizeChanged += OnSizeChanged;
@@ -75,11 +80,15 @@ internal sealed partial class VirtualEditorPane : UserControl
         if (ActualWidth > 0 && ActualHeight > 0) _layout.TrySetResult(true);
     }
 
-    public async Task<bool> LoadAsync(bool readOnly, object visual)
+    public async Task<bool> LoadAsync(bool readOnly, object visual, CancellationToken cancellationToken = default)
     {
+        if (_closed || _failed || HasActivated || _startup is not null) return false;
+        using var startup = new EditorStartupDeadline(_lifetime.Token, cancellationToken);
+        _startup = startup;
         try
         {
-            var token = _lifetime.Token;
+            var token = startup.Token;
+            startup.Check();
             var files = Task.Run(() =>
             {
                 // SDK publish와 WinUI 참조 콘텐츠 복사는 서로 다른 고정 배치 경로를 사용한다.
@@ -89,24 +98,31 @@ internal sealed partial class VirtualEditorPane : UserControl
                     if (!File.Exists(Path.Combine(folder, name))) return null;
                 return folder;
             }, token);
+            EditorStartupDeadline.ObserveFailure(files);
             // 파일 검사와 최초 배치를 함께 시작한다. 배치가 먼저 끝나면 브라우저도 준비하되
             // 파일 검사를 통과하기 전에는 호스트를 연결하거나 페이지를 열지 않는다.
             await Task.Yield();
-            if (_closed) return false;
+            startup.Check();
             if (ActualWidth > 0 && ActualHeight > 0) _layout.TrySetResult(true);
-            var layout = _layout.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
-            if (await Task.WhenAny(layout, files) == files && await files is null) return false;
-            await layout;
-            if (_closed) return false;
+            var layout = _layout.Task;
+            if (await Task.WhenAny(files, layout).WaitAsync(token) == files && await files is null) return false;
+            await layout.WaitAsync(token);
+            startup.Check();
+            if (_closed || _failed) return false;
             _browser = EditorBrowserHold.Enter(XamlRoot);
             _view = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent,
                 Tag = KOTU.Input.HotkeySupport.VirtualTextInputTag };
             _view.Loaded += OnViewLoaded;
             _view.LostFocus += OnViewLostFocus;
             Content = _view;
+            startup.Check();
+            if (_closed || _failed || _view is null) return false;
             var browser = _view.EnsureCoreWebView2Async().AsTask();
+            _browserCreation = browser;
             var assets = await InitialEditorText.WaitForStartupAsync(files, browser, token);
-            if (_closed || _view?.CoreWebView2 is not { } core) return false;
+            _browserCreation = null;
+            startup.Check();
+            if (_closed || _failed || _view?.CoreWebView2 is not { } core) return false;
             var settings = core.Settings;
             settings.IsScriptEnabled = true;
             settings.IsWebMessageEnabled = true;
@@ -128,26 +144,23 @@ internal sealed partial class VirtualEditorPane : UserControl
             core.DownloadStarting += OnDownload;
             core.ProcessFailed += OnProcessFailed;
             core.WebMessageReceived += OnMessage;
+            startup.Check();
             core.Navigate(Origin + "/index.html#" + Buffer.Epoch);
+            startup.Check();
             // 초기 모델은 아직 입력을 받지 않는다. UI에서 고정한 값만 넘겨 큰 본문 JSON을
             // 페이지 준비 중에 만든다. ready 신호와 기존 수명 확인을 거친 뒤에만 전송한다.
             var load = new { kind = "load", epoch = Buffer.Epoch, text = Buffer.Text, readOnly, visual };
             var packet = load.text.Length >= 64 * 1024
                 ? Task.Run(() => JsonSerializer.Serialize(load), token) : null;
-            try
-            {
-                await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
-                if (packet is null) Post(load);
-                else PostJson(await packet.WaitAsync(token));
-            }
-            catch
-            {
-                if (packet is not null)
-                    _ = packet.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
-                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                throw;
-            }
-            await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
+            if (packet is not null) EditorStartupDeadline.ObserveFailure(packet);
+            await _ready.Task.WaitAsync(token);
+            var json = packet is null ? null : await packet.WaitAsync(token);
+            startup.Check();
+            _surfaceLifetime.RequestModel();
+            if (packet is null) Post(load);
+            else PostJson(json!);
+            await _loaded.Task.WaitAsync(token);
+            startup.Check();
             IsReady = !_closed && !_failed;
             if (IsReady)
             {
@@ -155,26 +168,52 @@ internal sealed partial class VirtualEditorPane : UserControl
                 if (FocusSurfaceAttached) FocusSurfaceLoaded?.Invoke();
                 // WinUI Focus의 동기 콜백에서 문서가 교체·해제되거나 초기화가 실패할 수 있다.
                 if (_closed || _failed || !IsReady) return false;
+                startup.Check();
                 Post(new { kind = "activate", epoch = Buffer.Epoch });
+                if (_closed || _failed || !IsReady) return false;
                 HasActivated = true;
+                _startup = null;
                 _browser?.Prepare();
             }
             return IsReady;
         }
         catch (Exception ex) { if (!_closed) Fail(ex.Message); return false; }
+        finally { _startup = null; }
     }
 
     private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
-        args.Cancel = args.Uri != Origin + "/index.html#" + Buffer.Epoch;
-        if (!args.Cancel && !_ready.Task.IsCompleted) _surfaceLifetime.BeginNavigation(args.NavigationId);
+        args.Cancel = _closed || _failed || _startup is not { Expired: false } || _ready.Task.IsCompleted ||
+            args.Uri != Origin + "/index.html#" + Buffer.Epoch;
+        if (!args.Cancel) _surfaceLifetime.BeginNavigation(args.NavigationId);
     }
 
     private void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
+        if (_closed || _failed || _startup is not { Expired: false }) return;
         // 실패가 확정되면 ready 시간 제한을 기다리지 않는다. 컨트롤 해제는 LoadAsync에서 한다.
-        if (_surfaceLifetime.NavigationFailed(args.NavigationId, args.IsSuccess))
-            _ready.TrySetException(new InvalidOperationException("The local editor page could not open."));
+        if (!args.IsSuccess)
+        {
+            if (_surfaceLifetime.NavigationFailed(args.NavigationId, success: false))
+                _ready.TrySetException(new InvalidOperationException("The local editor page could not open."));
+            return;
+        }
+        if (_surfaceLifetime.BeginReadyProbe(args.NavigationId, _ready.Task.IsCompleted))
+            _ = ProbeReadyAsync(sender, args.NavigationId);
+    }
+
+    private async Task ProbeReadyAsync(CoreWebView2 core, ulong navigation)
+    {
+        try
+        {
+            if (core.Source != Origin + "/index.html#" + Buffer.Epoch) return;
+            // NavigationCompleted와 WebMessageReceived 사이에는 순서 보장이 없다.
+            // 같은 페이지의 메시지끼리만 순서를 비교한다. 호스트는 탐색 번호 외에 아무 값도 보내지 않는다.
+            var id = navigation.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await core.ExecuteScriptAsync(
+                "chrome.webview.postMessage({kind:'page-complete',epoch:location.hash.slice(1),navigation:'" + id + "'})");
+        }
+        catch (Exception) { /* 표식도 보내지 못하면 기존 단일 시한을 따른다. */ }
     }
 
     private void OnNewWindow(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args) => args.Handled = true;
@@ -198,6 +237,7 @@ internal sealed partial class VirtualEditorPane : UserControl
 
     private void PostJson(string json)
     {
+        _startup?.Check();
         if (_closed || _failed || _view?.CoreWebView2 is not { } core)
             throw new InvalidOperationException("The editor is unavailable. Keep this document open and retry.");
         core.PostWebMessageAsJson(json);
@@ -205,7 +245,7 @@ internal sealed partial class VirtualEditorPane : UserControl
 
     private void OnMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        if (_closed || _failed || !IsPage(args.Source)) return;
+        if (_closed || _failed || _startup is { Expired: true } || !IsPage(args.Source)) return;
         try
         {
             var json = args.WebMessageAsJson;
@@ -228,20 +268,31 @@ internal sealed partial class VirtualEditorPane : UserControl
                 return;
             }
             if (kind == "ready") { _ready.TrySetResult(true); return; }
+            if (kind == "page-complete")
+            {
+                if (root.TryGetProperty("navigation", out var id) && id.ValueKind == JsonValueKind.String &&
+                    ulong.TryParse(id.GetString(), out var navigation) &&
+                    _surfaceLifetime.MissingReady(navigation, _ready.Task.IsCompleted))
+                    _ready.TrySetException(new InvalidOperationException("The local editor script did not start."));
+                return;
+            }
             if (kind == "load-failed")
             {
-                if (_ready.Task.IsCompletedSuccessfully)
+                if (_surfaceLifetime.ModelRequested)
                     _loaded.TrySetException(new InvalidOperationException("The local editor could not initialize the document."));
                 return;
             }
             if (kind == "loaded")
             {
+                if (!_surfaceLifetime.ModelRequested || _loaded.Task.IsCompleted) return;
                 Buffer.VerifySnapshot(Buffer.Epoch, root.GetProperty("version").GetInt32(), root.GetProperty("text").GetString()!, false);
                 if (root.GetProperty("width").GetDouble() <= 0 || root.GetProperty("height").GetDouble() <= 0)
                     throw new InvalidDataException("The editor has no visible layout.");
                 _loaded.TrySetResult(true);
                 return;
             }
+            if (kind == "state" && _surfaceLifetime.MissingLoaded(_loaded.Task.IsCompleted))
+                _loaded.TrySetException(new InvalidOperationException("The editor did not confirm its initial text."));
             if (!_loaded.Task.IsCompletedSuccessfully) return;
             var version = root.GetProperty("version").GetInt32();
             if (kind == "change")
@@ -290,8 +341,17 @@ internal sealed partial class VirtualEditorPane : UserControl
 
     private async Task<EditorSnapshot?> RequestAsync(string kind, object? payload, int expectedVersion, CancellationToken cancellationToken)
     {
+        if (_closed || _failed || (_startup is null && !HasActivated)) throw new OperationCanceledException();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20), linked.Token);
+        // 초기화는 LoadAsync 한 곳에서 끝낸다. 완료된 뒤의 명령은 자체 응답 시한만 적용한다.
+        if (_startup is { } opening)
+        {
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(opening.Token, linked.Token);
+            await _loaded.Task.WaitAsync(waiting.Token);
+            waiting.Token.ThrowIfCancellationRequested();
+        }
+        linked.Token.ThrowIfCancellationRequested();
+        _startup?.Check();
         var request = _requests.Begin(kind, expectedVersion);
         try
         {
@@ -418,7 +478,9 @@ internal sealed partial class VirtualEditorPane : UserControl
             view.Loaded -= OnViewLoaded;
             view.LostFocus -= OnViewLostFocus;
         }
-        if (view?.CoreWebView2 is { } core)
+        var creation = _browserCreation;
+        _browserCreation = null;
+        if (creation is null && view?.CoreWebView2 is { } core)
         {
             core.WebResourceRequested -= OnResourceRequested;
             core.NavigationStarting -= OnNavigationStarting;
@@ -430,8 +492,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             core.WebMessageReceived -= OnMessage;
         }
         Content = null;
-        try { view?.Close(); }
-        catch (Exception) { /* 종료 중 컨트롤 정리 실패가 셸을 막지 않게 한다. */ }
+        if (view is not null) _ = EditorStartupDeadline.CloseAfterCreationAsync(creation, view.Close);
         ReleaseBrowser(HasActivated && !_failed);
         _lifetime.Dispose();
     }

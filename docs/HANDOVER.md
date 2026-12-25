@@ -10,7 +10,7 @@
 
 ## 열린 작업과 다음 시작점
 
-- **남은 확인**은 [A399](REQUIREMENTS.md#a399) 실제 동기화 진행 중의 변화, [A45](REQUIREMENTS.md#a45) 정밀 조판과 추가 그래프, [A447](REQUIREMENTS.md#a447) 실제 한글 조합 중 창 전환과 첫 실행 20초 지연의 원인이다. [A380](REQUIREMENTS.md#a380) 과거 종료 원인도 미확인이다.
+- **[A447 초기화](history/evidence-index.md#a447-startup-bound)** 검수판에서 20초 대기를 재현하고 전환을 검증했다. 공식 배포·설치를 확인한다. **남은 확인**은 [A399](REQUIREMENTS.md#a399) 실제 동기화 진행 중의 변화, [A45](REQUIREMENTS.md#a45) 정밀 조판과 추가 그래프, [A447](REQUIREMENTS.md#a447) 실제 한글 조합 중 창 전환과 첫 실행 20초 지연의 원인이다. [A380](REQUIREMENTS.md#a380) 과거 종료 원인도 미확인이다.
 
 - **작업 보류**: 12월 13일 사용자가 원격 데스크톱 사용 중임을 알리고 [A439 조작 지연 조사](REQUIREMENTS.md#a439)를 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 12월 12일 재시도도 취소 오류로 끝나 Test 실행 전 정상 파일과 설정을 복원했다. 승인창 표시 여부와 취소 원인은 미확정이다. 근거는 `artifacts/a439-interaction-followup/r23/resume-2/outcome.json`이다. A450 배포·설치는 완료됐으며 실제 모니터 DPI 이동은 [미관측 검수](DEVICE-CHECKS.md#a450)로 남긴다.
 - **A441 공개 직후 재확인**: v0.442.1 공개 약 26초 뒤 격리 조회와 정상 재시작한 공식 앱의 조회·Updates 표시가 새 버전으로 일치했다. 당시 정상 종료의 기하 다섯 키 변경을 보존하고 현재 값을 설치 백업 기준으로 삼았다. 이후 공식 Setup 설치는 Updates 버튼의 다운로드·설치 검수와 구분한다. [근거·설정 차이](history/evidence-index.md#a441-update-check)를 따르며 과거 조회 차이의 [원인은 미확정](REQUIREMENTS.md#a441)이다. [A442 위치·DPI 차이](REQUIREMENTS.md#a442)의 최초 원인도 미해결이며 v0.442.1의 정상 저장·재시작 성공을 과거 인과 해결로 확대하지 않는다.
