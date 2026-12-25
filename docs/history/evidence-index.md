@@ -18,6 +18,9 @@
 - 검수판의 `editor.js`만 임시로 실패시킨 자동 대체 경로와 원본 스크립트 복원 뒤 일반 편집기 양쪽에서 같은 한글 문서의 “Last line 30000”을 확인했다. 검수 종료 뒤 스크립트·시험 파일 5개·검수 설정 원본의 해시가 일치했고 검수 초안은 0개였다. 정식 설정 해시도 검수 전과 같았다.
 - 8개 프로젝트 2,009시험과 검수판·Standalone 빌드, 독립 검토를 통과했다. 로컬에서 녹화 엔진을 재사용했다. Standalone은 빌드만 확인했다. 고대비와 실제 IME 조합 중 전환은 미검수다. 한 화면 600행·탭으로 나눈 글자 구간 4,096개·한 시각 줄 32,768자 한도를 넘기거나 위치 측정이 실패하면 원래 표시로 돌아가므로 극단적인 문서에서는 문제가 남을 수 있다.
 
+- [v0.443.2](https://github.com/zpstudios/kotu/releases/tag/v0.443.2) 제품 `95e942e908eee64ffb5d4b64bcc2bb47def17ffe`의 [build](https://github.com/zpstudios/kotu/actions/runs/51749841096/job/159979956409)와 [release](https://github.com/zpstudios/kotu/actions/runs/51749841040/job/159979956380)는 각각 8개 프로젝트 2,009시험을 통과했다. 공식 빌드에서는 네이티브 엔진을 새로 빌드했다. 공개 태그·최신 릴리스·설명·자산 8개를 대조했다. Full·Delta·Setup과 피드 3개를 내려받아 검증했고 Portable·Standalone은 메타데이터만 대조했다(`official-ci.json`, `official-release/verification.json`).
+- 하드웨어 화면에 미저장 작업 표시가 없는 것을 확인하고 정상 종료했다. 기존 보호 기록 46개와 [교체 전 백업](#protected-material)을 재대조하고 공식 Setup으로 설치했다. 재시작한 제품의 커밋과 Full 1,188파일·451,712,610바이트 및 도우미 두 경로가 일치했다. WebView2 런타임을 제외하고 미대응 설치 파일은 없었다. 기존 설정 52개 중 `update.lastCheckedAt`만 바뀌었고 창 크기와 위치를 보존했다. 시작 오류 로그가 없고 하드웨어 그래프가 갱신됐다(`installed-release-after-start.json`, `official-before-0.jpg`, `official-after-0.jpg`, `official-refresh-0.jpg`). 편집기 기능은 별도 검수판에서 확인했다.
+
 <a id="a447-startup-bound"></a>
 ### A447 초기화 응답이 오지 않을 때의 20초 대기
 
@@ -348,6 +351,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.443.1 교체 전 설치·설정 백업 | `artifacts/a447-native-end/pre-update-backup/`의 1,189파일·451,713,462바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.2.json`을 대조했다. |
 | v0.443.0 교체 전 설치·설정 백업 | `artifacts/a447-startup-bound/pre-update-backup/`의 1,189파일·451,709,366바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.1.json`을 대조했다. |
 | v0.442.18 교체 전 설치·설정 백업 | `artifacts/a461-tools/pre-update-backup/`의 1,189파일·451,549,327바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.0.json`을 대조했다. |
 | v0.442.17 교체 전 설치·설정 백업 | `artifacts/a460-sequence/pre-update-backup/`의 1,189파일·451,490,828바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.442.18.json`을 대조했다. |
