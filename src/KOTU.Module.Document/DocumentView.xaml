@@ -6,6 +6,12 @@
     IsTabStop="True"
     KeyboardAcceleratorPlacementMode="Hidden">
 
+    <UserControl.Resources>
+        <DataTemplate x:Key="MarkdownPartTemplate">
+            <StackPanel />
+        </DataTemplate>
+    </UserControl.Resources>
+
     <!-- Ctrl+S 저장 (A37). 전체화면 계열(F11·Esc 액셀러레이터)은 A151에서 제거 —
          전체화면은 셸의 3단 모드 체계(Enter 순환·Alt+Enter·Esc·하단 바 모드 버튼)가 담당한다
          (편집 중 Enter는 줄바꿈이 우선이라 순환하지 않고, Alt+Enter·Esc가 진입·탈출로다).
@@ -158,6 +164,7 @@
              랩의 유일한 기준이다). Min=Max 핀 고정은 핀치·내장 줌이 10% 단계 축 밖의 배율을
              만들지 못하게 하는 잠금 — 배율 변경은 ApplyRenderZoom의 ChangeView 한 곳뿐이다. -->
         <ScrollViewer x:Name="RenderPane" Visibility="Collapsed" IsTabStop="True"
+                      AutomationProperties.Name="Markdown preview"
                       VerticalScrollBarVisibility="Auto"
                       ZoomMode="Enabled" MinZoomFactor="1" MaxZoomFactor="1">
             <StackPanel x:Name="RenderStack" Padding="24,16,24,68" />

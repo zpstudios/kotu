@@ -1,5 +1,5 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.main.js';
-import { createVisuals } from './visual.js';
+import { prepareVisuals, createVisuals } from './visual.js';
 
 // 본문은 메시지 데이터로만 교환한다. 상태의 시계는 브라우저 내부에서만 사용한다.
 globalThis.MonacoEnvironment = { getWorker: () => new Worker(new URL('./editor.worker.js', import.meta.url), { type: 'module' }) };
@@ -29,10 +29,14 @@ let selectionGeneration = 0, actionGeneration = 0;
 let visuals;
 let wheelRemainder = 0;
 
-function state() {
+function state(windowBlur = false) {
   if (!loaded) return;
   const s = editor.getSelection();
+  const disconnectedTextArea = windowBlur && !composing && !readOnly && freezeId === null &&
+    !pendingClipboard && !contextTicket && document.visibilityState === 'visible' &&
+    !document.hasFocus() && document.activeElement?.tagName === 'TEXTAREA';
   post({ kind: 'state', version: wireVersion(), composing, selectionGeneration,
+    ...(disconnectedTextArea && { disconnectedTextArea: true }),
     anchor: model.getOffsetAt(s.getSelectionStart()), position: model.getOffsetAt(s.getPosition()),
     line: s.positionLineNumber, column: s.positionColumn,
     viewport: visuals.viewport() });
@@ -43,12 +47,13 @@ function scheduleState() {
   if (document.visibilityState === 'hidden') { flushState(); return; }
   if (stateFrame === null) stateFrame = requestAnimationFrame(() => { stateFrame = null; state(); });
 }
-function flushState() {
+function flushState(windowBlur = false) {
   if (stateFrame !== null) { cancelAnimationFrame(stateFrame); stateFrame = null; }
-  state();
+  state(windowBlur);
 }
-window.addEventListener('blur', () => { flushState(); bodyInteracted = false; releaseEscape(); });
-document.addEventListener('visibilitychange', flushState);
+window.addEventListener('blur', () => { flushState(true); bodyInteracted = false; releaseEscape(); });
+window.addEventListener('focus', () => flushState());
+document.addEventListener('visibilitychange', () => flushState());
 function updateReadOnly() { editor.updateOptions({ readOnly: readOnly || freezeId !== null }); }
 function response(data, extra = {}) {
   flushState();
@@ -207,14 +212,15 @@ function loadDocument(data) {
     const family = typeof data.visual?.fontFamily === 'string' ? data.visual.fontFamily.trim() : '';
     const fontFamily = family && family.length <= 256 && !/[\u0000-\u001f\u007f]/.test(family)
       ? `"${family.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}", system-ui` : 'system-ui';
-    editor = monaco.editor.create(document.getElementById('editor'), {
-      model, readOnly: true, fontFamily, fontSize: 14, lineHeight: 0,
+    const initial = prepareVisuals(monaco, document, data.visual);
+    editor = monaco.editor.create(initial.host, {
+      model, readOnly: true, fontFamily, ...initial.options,
       mouseWheelZoom: false, renderWhitespace: 'none',
       copyWithSyntaxHighlighting: false, emptySelectionClipboard: false, multiCursorLimit: 1,
       pasteAs: { enabled: false }, dropIntoEditor: { enabled: false },
       wordWrap: 'on', wrappingIndent: 'none', minimap: { enabled: false }, lineNumbers: 'off',
-      glyphMargin: false, lineDecorationsWidth: 0, folding: false, renderLineHighlight: 'none',
-      padding: { top: 16, bottom: 68 }, scrollBeyondLastLine: false, smoothScrolling: false,
+      glyphMargin: false, folding: false, renderLineHighlight: 'none',
+      scrollBeyondLastLine: false, smoothScrolling: false,
       automaticLayout: true, roundedSelection: false, contextmenu: false, links: false,
       quickSuggestions: false, suggestOnTriggerCharacters: false, wordBasedSuggestions: 'off',
       parameterHints: { enabled: false }, inlineSuggest: { enabled: false }, hover: { enabled: false },
@@ -224,7 +230,7 @@ function loadDocument(data) {
       guides: { indentation: false, bracketPairs: false }, unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
       ariaLabel: 'Text editor', accessibilitySupport: 'auto'
     });
-    visuals = createVisuals(monaco, editor, model, data.visual);
+    visuals = createVisuals(monaco, editor, model, initial);
     model.onDidChangeContent(e => {
       let changes = e.changes.map(c => ({ offset: c.rangeOffset, length: c.rangeLength, text: c.text })).sort((a, b) => b.offset - a.offset);
       if (changes.length > 10000) {
@@ -270,6 +276,10 @@ function handleHostMessage(event, queued = false) {
       loadAttempted = true;
       loadDocument(data);
     }
+    return;
+  }
+  if (data.kind === 'edit-cancel') {
+    if (contextTicket?.id === data.ticketId) contextTicket = null;
     return;
   }
   if (data.kind === 'edit-command') {
@@ -372,7 +382,9 @@ function handleHostMessage(event, queued = false) {
       editor.updateOptions(options); updateReadOnly();
       if (p.visual) visuals.apply(p.visual);
     } else if (data.kind === 'focus') {
-      if (!composing && data.payload?.selectionGeneration === selectionGeneration) editor.focus();
+      if (!composing && data.payload?.selectionGeneration === selectionGeneration &&
+          (!data.payload.returning || (document.visibilityState === 'visible' && !document.hasFocus() &&
+            document.activeElement?.tagName === 'TEXTAREA' && !readOnly && freezeId === null))) editor.focus();
     } else throw new Error('Unknown editor command.');
     response(data);
   } catch (error) { response(data, { error: error.message }); }

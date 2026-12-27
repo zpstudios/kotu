@@ -42,8 +42,29 @@ public static class CloudFileAccess
         Func<T?> read, Func<string, FileAttributes>? readAttributes = null) where T : class
         => CanReadContent(path, listedAsPlaceholder, cancellation, readAttributes) ? read() : null;
 
+    /// <summary>타일 원본을 읽는 동안 상태가 바뀌면 결과를 버린다. 접근 차단은 실제 빈 파일과 구분한다.</summary>
+    public static (bool Verified, T? Value) ReadLocalPreview<T>(string path, bool listedAsPlaceholder,
+        CancellationToken cancellation, Func<T?> read, Func<string, FileAttributes>? readAttributes = null) where T : class
+    {
+        if (!CanReadContent(path, listedAsPlaceholder, cancellation, readAttributes)) return default;
+        var value = read();
+        return CanReadContent(path, false, cancellation, readAttributes) ? (true, value) : default;
+    }
+
     /// <summary>셸 대기 뒤 권한은 줄어들 수만 있다. 자동 재시도와 이미 차단한 요청은 캐시 전용이다.</summary>
     public static ThumbnailAccessPlan RecheckThumbnail(string path, ThumbnailAccessPlan plan,
         CancellationToken cancellation, Func<string, FileAttributes>? readAttributes = null) =>
         CanReadContent(path, plan.CachedOnly, cancellation, readAttributes) ? plan : new(true, false);
+
+    /// <summary>셸 완료 전 원격으로 전환되면 원본 결과와 오디오 캐시만 버린다. 캐시 전용 그림은 유지한다.</summary>
+    public static ThumbnailPublication CompleteThumbnail(string path, ThumbnailAccessPlan plan,
+        bool automaticFromLocal, CancellationToken cancellation, Func<string, FileAttributes>? readAttributes = null)
+    {
+        // 원본 권한이 줄어든 요청은 완료 시에도 되살리지 않는다. 취소된 자동 요청의 완성 픽셀은
+        // 기존 가시성·세대 검사에 맡기되 이전 오디오 정보는 재사용하지 않는다.
+        if (plan.CachedOnly && (!automaticFromLocal || cancellation.IsCancellationRequested))
+            return new(false, true);
+        var local = CanReadContent(path, false, cancellation, readAttributes);
+        return new(!plan.CachedOnly && !local, !local);
+    }
 }

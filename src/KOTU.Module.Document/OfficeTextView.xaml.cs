@@ -39,7 +39,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
         FileNameText.Text = Path.GetFileName(path);
         _textNotice = Path.GetExtension(path).Equals(".hwp", StringComparison.OrdinalIgnoreCase)
             ? string.Empty
-            : "Text preview. Tables are flattened. Page breaks, chart data and reading order may differ. Formulas show saved results only. Export to PDF for the original layout and graphics.";
+            : "Text preview. Tables are flattened. Page breaks, chart data and reading order may differ. Formulas show saved values or notation. Export to PDF for the original layout and graphics.";
         Loaded += OnLoaded;
         Unloaded += (_, _) =>
         {

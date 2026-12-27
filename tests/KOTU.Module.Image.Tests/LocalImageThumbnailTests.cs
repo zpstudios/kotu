@@ -6,6 +6,50 @@ namespace KOTU.Module.Image.Tests;
 
 public sealed class LocalImageThumbnailTests
 {
+    private sealed class DelayedRead(CancellationTokenSource? caller) : MemoryStream(new byte[1])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            caller?.Cancel();
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void InternalDeadlineIsTimeoutButCallerCancellationStaysCancellation()
+    {
+        using var caller = new CancellationTokenSource();
+        var error = Assert.Throws<TimeoutException>(() => LocalImageThumbnail.Read("photo.png", false, false,
+            new(96, 96), caller.Token, _ => FileAttributes.Normal, _ => new DelayedRead(null), TimeSpan.FromMilliseconds(20)));
+        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
+        Assert.False(caller.IsCancellationRequested);
+        Assert.ThrowsAny<OperationCanceledException>(() => LocalImageThumbnail.Read("photo.png", false, false,
+            new(96, 96), caller.Token, _ => FileAttributes.Normal, _ => new DelayedRead(caller)));
+    }
+
+    [Fact]
+    public async Task RecallWhileReadingDiscardsLocalDecodeUntilNewLocalRequest()
+    {
+        var bytes = await PngFixture.CreateAsync(null);
+        var attributes = FileAttributes.Normal;
+        var opens = 0;
+        var stale = LocalImageThumbnail.Read("photo.png", false, false, new(96,96), default,
+            _ => attributes, _ =>
+            {
+                opens++;
+                attributes = FileAttributes.Offline;
+                return new MemoryStream(bytes);
+            });
+        Assert.Null(stale);
+        Assert.Null(LocalImageThumbnail.Read("photo.png", false, false, new(96,96), default,
+            _ => attributes, _ => throw new InvalidOperationException()));
+        attributes = FileAttributes.Normal;
+        Assert.NotNull(LocalImageThumbnail.Read("photo.png", false, false, new(96,96), default,
+            _ => attributes, _ => { opens++; return new MemoryStream(bytes); }));
+        Assert.Equal(2, opens);
+    }
+
     [Theory]
     [InlineData(1, "ABCDEF")]
     [InlineData(2, "CBAFED")]

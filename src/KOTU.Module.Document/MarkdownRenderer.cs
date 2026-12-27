@@ -49,6 +49,19 @@ internal static class MarkdownRenderer
             target.Children.Add(BuildBlock(blocks[i]));
     }
 
+    internal static FrameworkElement BuildPart(MarkdownRenderBatch.Part part)
+    {
+        var element = (FrameworkElement)BuildBlock(part.Block);
+        if (part.First && part.Last) return element;
+        var margin = element.Margin;
+        element.Margin = new Thickness(margin.Left, part.First ? margin.Top : 0,
+            margin.Right, part.Last ? margin.Bottom : 0);
+        if (element is Border quote)
+            quote.Padding = new Thickness(quote.Padding.Left, part.First ? quote.Padding.Top : 0,
+                quote.Padding.Right, part.Last ? quote.Padding.Bottom : 0);
+        return element;
+    }
+
     /// <summary>
     /// A211 배치 5: 인쇄 페이지용 블록 1개 조립 — 화면 조립(<see cref="AppendRange"/>)과 같은
     /// 빌더를 쓰되 글자색만 종이용으로 못 박는다. 소유자(DocumentView)는 팩킹 측정 때 한 번,

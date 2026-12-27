@@ -56,11 +56,20 @@ public sealed partial class DocumentView
     {
         if (!ReferenceEquals(sender, _activation)) return;
         var find = _findReturn;
+        var departure = _focusDeparture;
         EndReturnFocus();
         var active = sender.State == InputActivationState.Activated;
         _readyFocus?.SetActive(active);
         if (HandleFindActivation(sender.State, find)) return;
-        if (!active || TryBeginReturnFocus()) return;
+        if (!active)
+        {
+            if (sender.State == InputActivationState.Deactivated &&
+                _virtualEditor is { HasActivated: true } pane && pane.OwnsPanelShortcutFocus &&
+                CanReturnFocus(pane, InputActivationState.Deactivated))
+                _focusDeparture = new(_openSeq, pane.Buffer, pane.SelectionGeneration, pane.FocusStateSequence);
+            return;
+        }
+        if (TryBeginReturnFocus(departure)) return;
         if (_readyFocus is { } request) QueueReadyFocus(request);
     }
 

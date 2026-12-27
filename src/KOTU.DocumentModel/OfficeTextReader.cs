@@ -140,13 +140,19 @@ public static partial class OfficeTextReader
             .Where(entry => (string?)entry.Attribute(manifestNs + "media-type") == "application/vnd.oasis.opendocument.chart")
             .Select(entry => (string?)entry.Attribute(manifestNs + "full-path"))
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var formulas = manifest.Descendants(manifestNs + "file-entry")
+            .Where(entry => (string?)entry.Attribute(manifestNs + "media-type") == "application/vnd.oasis.opendocument.formula")
+            .Select(entry => (string?)entry.Attribute(manifestNs + "full-path"))
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var formulaCount = 0;
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        if (kind == "text" && body.Descendants(XName.Get("soft-page-break", TextNs)).Any())
+        if (kind == "text") output.WriterBreaks = WriterBreaks(body, cancel);
+        if (output.WriterBreaks.Count != 0 || kind == "text" && body.Descendants(XName.Get("soft-page-break", TextNs)).Any())
         {
             output.WriterPages = true;
             output.StartPage();
         }
-        WalkOdf(body, output, WriteChart);
+        WalkOdf(body, output, WriteObject);
         // 본문과 차트가 먼저 예산을 쓴다. 선택적인 조판 정보는 같은 패키지에서 한 번만 읽는다.
         if (kind == "presentation" && entries.TryGetValue("styles.xml", out var styles) &&
             styles.Length <= MaxPartBytes && styles.Length <= MaxFileBytes - readTotal)
@@ -162,20 +168,22 @@ public static partial class OfficeTextReader
         }
         return;
 
-        void WriteChart(XElement obj)
+        void WriteObject(XElement obj)
         {
-            // 패키지 안의 차트 디렉터리만 읽는다. 파일 경로·URL 해석이나 외부 데이터 조회는 하지 않는다.
+            // 패키지에 등록된 차트·수식만 읽는다. 파일 경로·URL 해석이나 외부 데이터 조회는 하지 않는다.
             var href = (string?)obj.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"));
             if (string.IsNullOrEmpty(href)) return;
             if (href.StartsWith("./", StringComparison.Ordinal)) href = href[2..];
             href = href.TrimEnd('/').Replace("%20", " ", StringComparison.Ordinal);
-            if (href is "" or "." or ".." || href.IndexOfAny(['/', '\\', ':', '%', '?', '#']) >= 0 ||
-                !charts.Contains(href + "/")) return;
+            if (href is "" or "." or ".." || href.IndexOfAny(['/', '\\', ':', '%', '?', '#']) >= 0) return;
+            var formula = formulas.Contains(href + "/");
+            if (formula == charts.Contains(href + "/")) return; // 미등록 또는 형식 충돌
             var part = href + "/content.xml";
             if (!entries.TryGetValue(part, out var entry) || !visited.Add(part)) return;
+            if (formula && ++formulaCount > 128) return;
             if (entry.Length > MaxPartBytes || entry.Length > MaxFileBytes - readTotal)
             {
-                output.Add("\n[Chart exceeds preview limit]\n");
+                output.Add(formula ? "\n[Formula exceeds preview limit]\n" : "\n[Chart exceeds preview limit]\n");
                 return;
             }
             XDocument document;
@@ -183,7 +191,14 @@ public static partial class OfficeTextReader
             catch (Exception ex) when (ex is XmlException or InvalidDataException)
             {
                 // 손상된 선택 개체 때문에 기존에 읽을 수 있던 본문까지 사라지지 않게 한다.
-                output.Add("\n[Chart data unavailable]\n");
+                output.Add(formula ? "\n[Formula data unavailable]\n" : "\n[Chart data unavailable]\n");
+                return;
+            }
+            if (formula)
+            {
+                var saved = SavedFormula(document);
+                output.Add(saved is null ? "[Formula preview unavailable]" : $"[Formula: {saved}]");
+                if (saved is not null && output.FrameText.Count < 1024) output.FrameText[obj] = saved;
                 return;
             }
             XNamespace office = Office;
@@ -240,6 +255,7 @@ public static partial class OfficeTextReader
         var ns = element.Name.NamespaceName;
         var name = element.Name.LocalName;
         if ((ns == Office && name is "scripts" or "annotation") || (ns == TextNs && name is "tracked-changes" or "deletion")) return;
+        if (output.WriterPages && output.WriterBreaks.Contains(element)) output.StartPage();
         if (ns == TextNs && name is "p" or "h")
         {
             OdfInline(element, output, writeChart);
@@ -252,7 +268,7 @@ public static partial class OfficeTextReader
         if (ns == TextNs && name == "soft-page-break" && output.WriterPages && writeChart is not null) output.StartPage();
         var start = output.Length;
         foreach (var child in element.Elements()) WalkOdf(child, output, writeChart);
-        if (ns == Draw && name == "text-box" && element.Parent?.Parent?.Name == XName.Get("page", Draw)
+        if (ns == Draw && name == "text-box" && element.Parent is { } frame && SlideOwner(frame) is not null
             && output.FrameText.Count < 1024 && output.Length - start is > 0 and <= 4096)
             output.FrameText[element] = output.Slice(start).TrimEnd('\n');
         if (ns == Table && name is "table-cell" or "covered-table-cell")
@@ -467,6 +483,7 @@ public static partial class OfficeTextReader
         public bool Truncated { get; set; }
         public int Length => _text.Length;
         public bool WriterPages { get; set; }
+        public HashSet<XElement> WriterBreaks { get; set; } = [];
         public IReadOnlyList<OfficeGraphicPage> Graphics { get; set; } = [];
         public Dictionary<XElement, OfficeChart> Charts { get; } = [];
         public Dictionary<XElement, string> FrameText { get; } = [];

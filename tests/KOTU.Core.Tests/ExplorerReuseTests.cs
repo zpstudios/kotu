@@ -85,6 +85,32 @@ public sealed class ExplorerReuseTests
     }
 
     [Fact]
+    public void Cloud_round_trip_replaces_misses_and_late_results_without_size_or_time_change()
+    {
+        var local = Entry("photo.png") with { Attributes = FileAttributes.Archive | FileAttributes.ReparsePoint };
+        var cloud = local with { IsPlaceholder = true, Attributes = local.Attributes | FileAttributes.Offline };
+        var rows = new ObservableCollection<Item>();
+        Apply(rows, [local]);
+        foreach (var entry in new[] { cloud, local with { }, cloud with { }, local with { } })
+        {
+            var previous = Assert.Single(rows);
+            previous.Result = "old thumbnail or miss";
+            var pending = previous.Requests.Token;
+            var scan = ExplorerReuse.Entries([previous.Entry], [entry], new WatchChanges());
+            Assert.Equal((0, 1, 1), Apply(rows, scan));
+            Assert.True(pending.IsCancellationRequested);
+            var current = Assert.Single(rows);
+            Assert.Null(current.Result);
+            Assert.Equal(!entry.IsPlaceholder, BrowseInfo.CanReadContent(current.Entry));
+        }
+        var beforeRefresh = Assert.Single(rows);
+        var fresh = beforeRefresh.Entry with { };
+        Assert.Equal((0, 1, 1), Apply(rows, [fresh]));
+        Assert.True(beforeRefresh.Requests.Token.IsCancellationRequested);
+        Assert.Same(fresh, Assert.Single(rows).Entry);
+    }
+
+    [Fact]
     public void Cache_only_event_invalidates_only_its_path_and_rename_invalidates_both_ends()
     {
         var a = Entry("a.txt"); var b = Entry("b.txt");

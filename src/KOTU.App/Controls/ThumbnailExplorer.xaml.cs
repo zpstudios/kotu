@@ -1550,9 +1550,16 @@ public sealed partial class ThumbnailExplorer : UserControl
                 try
                 {
                     _previewTextRequests++;
-                    text = await TextPool.Run(ctx => CloudFileAccess.ReadLocal(
+                    var preview = await TextPool.Run(ctx => CloudFileAccess.ReadLocalPreview(
                         vm.Path, !BrowseInfo.CanReadContent(vm.Entry), ctx.Cancellation, () => ReadTextPreview(vm.Path)), cancellation);
                     cancellation.ThrowIfCancellationRequested();
+                    if (!preview.Verified)
+                    {
+                        // 재실체화 전까지 같은 자리의 재측정은 건너뛰되 빈 파일로 캐시하지 않는다.
+                        if (seq == _showSeq && LivePreviewHostOf(vm) is { } blocked) blocked.Tag = PreviewTarget(blocked);
+                        return;
+                    }
+                    text = preview.Value;
                 }
                 catch (OperationCanceledException) { return; }
                 catch (Exception ex)
@@ -1778,7 +1785,9 @@ public sealed partial class ThumbnailExplorer : UserControl
                 {
                     result = new(null, null, ClassifyPreviewFailure(ex));
                 }
+                if (seq != _showSeq || vm.Requests.Token.IsCancellationRequested) return;
                 if (result.Started) ObserveRetry(vm, result);
+                if (result.Publication.ClearAudio) vm.AudioInfo = null;
                 if (automatic && result.Pixels is not null && seq == _showSeq && !vm.Requests.Token.IsCancellationRequested)
                 {
                     vm.PreviewKnownEmpty = false;
@@ -1793,16 +1802,21 @@ public sealed partial class ThumbnailExplorer : UserControl
                 if (seq != _showSeq || cancellation.IsCancellationRequested) return;
                 // 완성 픽셀과 오디오 정보를 분리한다. 디코드·축소는 이미 워커에서 끝났다.
                 var pixels = result.Pixels;
-                var info = result.Info ?? vm.AudioInfo;
+                var info = result.Publication.Audio(result.Info, vm.AudioInfo);
                 // ② 화면 판정보다 먼저 캐시에 남긴다 — 재활용됐어도 다음 실체화가 재사용한다.
-                if (info is not null) vm.AudioInfo = info;
-                vm.PreviewKnownEmpty = pixels is null;
+                vm.AudioInfo = info;
+                vm.PreviewKnownEmpty = pixels is null && !result.Publication.DiscardOriginal;
                 if (seq != _showSeq) return; // ③ 폴더 전환
                 if (pixels is null)
                 {
                     // 실패·썸네일 없음·아이콘형(A270 ③) — 확장자 타일 유지(사양). 정보가 있으면
                     // 그 아래 얹는다. 대기 배지는 다시 그리기(Clear)가 함께 걷는다.
-                    if (LivePreviewHostOf(vm) is { } empty) RedrawFallbackTile(empty, entry, info);
+                    if (LivePreviewHostOf(vm) is { } empty)
+                    {
+                        // 상태 전환은 확정 실패가 아니다. 같은 자리의 반복 배치에서는 재발사하지 않는다.
+                        if (result.Publication.DiscardOriginal) empty.Tag = target;
+                        RedrawFallbackTile(empty, entry, info);
+                    }
                     return;
                 }
                 try
@@ -1868,7 +1882,8 @@ public sealed partial class ThumbnailExplorer : UserControl
     /// 예외(잠김·삭제 경합)는 호출부 catch가 삼킨다.
     /// </summary>
     private sealed record TilePreview(ThumbnailRaster.Pixels? Pixels, string? Info,
-        ThumbnailOutcome Outcome, bool AudioFailed = false, bool Started = true, ThumbnailRaster.Target Target = default);
+        ThumbnailOutcome Outcome, bool AudioFailed = false, bool Started = true, ThumbnailRaster.Target Target = default,
+        ThumbnailPublication Publication = default);
 
     private static ThumbnailOutcome ClassifyPreviewFailure(Exception ex) => ex switch
     {
@@ -1894,7 +1909,7 @@ public sealed partial class ThumbnailExplorer : UserControl
 #endif
                 FetchTilePreview(path, listedPlaceholder, wantAudioInfo, target, cancellation, automatic);
         }
-        catch (Exception ex) { result = new(null, null, ClassifyPreviewFailure(ex)); }
+        catch (Exception ex) { result = new(null, null, ClassifyPreviewFailure(ex), Publication: new(false, true)); }
         result = result with { Target = target };
         // 발사 뒤 취소는 제공자가 결과를 돌려줘도 잔류 위험을 보수적으로 기록한다.
         attempt?.Complete(cancellation.IsCancellationRequested ? ThumbnailOutcome.Cancelled : result.Outcome, result.AudioFailed);
@@ -1905,8 +1920,8 @@ public sealed partial class ThumbnailExplorer : UserControl
     private static TilePreview FetchTilePreview(string path, bool listedPlaceholder, bool wantAudioInfo,
         ThumbnailRaster.Target target, CancellationToken cancellation, bool automatic)
     {
-        var access = ThumbnailAccessPlan.Create(automatic,
-            CloudFileAccess.CanReadContent(path, listedPlaceholder, cancellation), wantAudioInfo);
+        var localAtStart = CloudFileAccess.CanReadContent(path, listedPlaceholder, cancellation);
+        var access = ThumbnailAccessPlan.Create(automatic, localAtStart, wantAudioInfo);
         if (!access.CachedOnly && LocalImageThumbnail.Supports(path))
         {
             var local = LocalImageThumbnail.Read(path, listedPlaceholder, access.CachedOnly, target, cancellation);
@@ -1925,6 +1940,18 @@ public sealed partial class ThumbnailExplorer : UserControl
             catch { audioFailed = true; } // timeout이 삼켜져도 최종 miss의 재시도 자격은 낮춘다.
             access = CloudFileAccess.RecheckThumbnail(path, access, cancellation);
         }
+        var result = ReadShellThumbnail(file, access, target, info, audioFailed, cancellation);
+        var publication = CloudFileAccess.CompleteThumbnail(path, access, automatic && localAtStart, cancellation);
+        if (publication.DiscardOriginal && result.Outcome is (ThumbnailOutcome.Available or
+            ThumbnailOutcome.CacheMiss or ThumbnailOutcome.IconFallback))
+            return new(null, null, ThumbnailOutcome.AccessDeniedOrMissing, audioFailed, Publication: publication);
+        // 손상·시간 초과 등의 기존 실패와 재시도 차단은 접근 전환으로 완화하지 않는다.
+        return result with { Info = publication.Audio(info, null), Publication = publication with { DiscardOriginal = false } };
+    }
+
+    private static TilePreview ReadShellThumbnail(StorageFile file, ThumbnailAccessPlan access,
+        ThumbnailRaster.Target target, string? info, bool audioFailed, CancellationToken cancellation)
+    {
         try
         {
             cancellation.ThrowIfCancellationRequested();

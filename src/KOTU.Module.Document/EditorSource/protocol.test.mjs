@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
+import { prepareVisuals } from './visual.js';
 
 const source = readFileSync(new URL('editor.js', import.meta.url), 'utf8')
   .replace(/^import .*?;\r?\n/gm, '').replaceAll('import.meta.url', "'https://kotu-editor.invalid/editor.js'");
@@ -68,15 +69,24 @@ function harness(text = 'a', readOnly = false, visual, failModel = false) {
       return true;
     }
   };
-  const document = { hasFocus: () => documentFocused, visibilityState: 'visible', getElementById() { return {}; }, addEventListener(name, callback) { documentEvents[name] = callback; } };
+  const host = { style: {} }, frame = { style: {} }, creation = {};
+  const document = { hasFocus: () => documentFocused, visibilityState: 'visible', documentElement: { style: {} }, body: { style: {} },
+    getElementById(id) { return { editor: host, 'editor-frame': frame }[id]; },
+    addEventListener(name, callback) { documentEvents[name] = callback; } };
   const context = vm.createContext({ location: { hash: '#test' }, URL, Worker: class {},
     requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; }, cancelAnimationFrame(id) { frames.delete(id); },
     chrome: { webview: { postMessage(value) { raw.push(JSON.stringify(value)); }, addEventListener(_, callback) { receive = callback; } } },
     window: { addEventListener(name, callback) { windowEvents[name] = callback; } }, document,
-    createVisuals: (_, editor, model, visual) => { options.visual = visual; return { apply(value) { options.visual = value; }, viewport() { return { top: editor.getScrollTop(), left: 0, ...editor.getLayoutInfo() }; }, dispose() {} }; },
+    prepareVisuals,
+    createVisuals: (_, editor, model, initial) => { options.visual = initial.visual; return { apply(value) { options.visual = value; }, viewport() { return { top: editor.getScrollTop(), left: 0, ...editor.getLayoutInfo() }; }, dispose() {} }; },
     monaco: { Selection, Range, editor: { EndOfLinePreference: { LF: 1 }, EndOfLineSequence: { LF: 0, CRLF: 1 },
       createModel: () => { modelCreations++; if (failModel) throw new Error(text); return model; },
-      create(_, initial) { Object.assign(options, initial); return editor; } } }
+      defineTheme(name, theme) { creation.theme = { name, base: theme.base }; },
+      create(node, initial) {
+        creation.atCreate = { host: node === host, frame: { ...frame.style }, style: { ...node.style },
+          theme: creation.theme, options: { ...initial } };
+        Object.assign(options, initial); return editor;
+      } } }
   });
   vm.runInContext(source, context);
   const send = data => {
@@ -85,8 +95,11 @@ function harness(text = 'a', readOnly = false, visual, failModel = false) {
     receive({ data: { epoch: 'test', ...data } });
   };
   send({ kind: 'load', text, readOnly, visual });
-  return { send, options, raw, context, triggers,
-    focus(documentValue, textValue) { documentFocused = documentValue; textFocused = textValue; },
+  return { send, options, raw, context, triggers, creation,
+    focus(documentValue, textValue, tagName) {
+      documentFocused = documentValue; textFocused = textValue;
+      document.activeElement = tagName ? { tagName } : document.body;
+    },
     key(key, modifiers = {}) { let prevented = 0; windowEvents.keydown({ key, preventDefault() { prevented++; }, stopImmediatePropagation() {}, ...modifiers }); return prevented; },
     keyup(key) { windowEvents.keyup({ key }); },
     menu() { windowEvents.contextmenu({ clientX: 20, clientY: 40, preventDefault() {}, stopImmediatePropagation() {} }); return raw.map(JSON.parse).at(-1); },
@@ -102,12 +115,28 @@ function harness(text = 'a', readOnly = false, visual, failModel = false) {
     scroll(top) { scrollTop = top; scroll(); },
     frame() { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback()); },
     blur() { windowEvents.blur(); },
+    refocus() { windowEvents.focus(); },
     unload() { windowEvents.unload(); },
     visibility(value) { document.visibilityState = value; documentEvents.visibilitychange(); }
   };
 }
 
 const h = harness();
+const scaled = harness('한글\nA', false, { zoomPercent: 20, gutterDigits: 6, highContrast: true, light: true, fontFamily: 'Malgun Gothic' });
+const atCreate = scaled.creation.atCreate;
+assert.equal(atCreate.host, true);
+assert.deepEqual(atCreate.frame, { left: '24px', right: '24px' });
+assert.deepEqual(atCreate.style, { width: '250%', height: '250%', transform: 'scale(0.4)' });
+assert.deepEqual(atCreate.theme, { name: 'kotu', base: 'hc-light' });
+assert.equal(atCreate.options.theme, 'kotu'); assert.equal(atCreate.options.autoDetectHighContrast, false);
+assert.equal(atCreate.options.automaticLayout, true); assert.equal(atCreate.options.readOnly, true);
+assert.equal(atCreate.options.wordWrap, 'on'); assert.equal(atCreate.options.fontFamily, '"Malgun Gothic", system-ui');
+assert.equal(atCreate.options.fontSize, 7); assert.equal(atCreate.options.lineHeight, 9);
+assert.equal(atCreate.options.lineDecorationsWidth, 30);
+assert.deepEqual(atCreate.options.padding, { top: 40, bottom: 170 });
+assert.deepEqual(atCreate.options.scrollbar, { verticalScrollbarSize: 35, horizontalScrollbarSize: 35 });
+assert.deepEqual(scaled.messages().map(m => m.kind), ['ready', 'loaded', 'state']);
+assert.equal(scaled.messages()[1].text, '한글\nA');
 const failed = harness('sensitive text', false, undefined, true);
 assert.deepEqual(failed.messages(), [{ kind: 'ready', epoch: 'test' }, { kind: 'load-failed', epoch: 'test' }]);
 failed.send({ kind: 'load', text: 'late' });
@@ -130,6 +159,40 @@ assert.deepEqual(ime.selection, { anchor: 0, position: 0 });
 ime.send({ kind: 'focus', id: 3, expectedVersion: 1, payload: { selectionGeneration: 1 } });
 assert.equal(ime.focuses, 1);
 assert.equal(ime.text, '본문');
+const returning = harness('본문');
+const lastState = session => session.messages().findLast(m => m.kind === 'state');
+const requestReturn = () => returning.send({ kind: 'focus', id: 77, expectedVersion: 1,
+  payload: { returning: true, selectionGeneration: 0 } });
+returning.focus(false, false, 'TEXTAREA');
+returning.blur();
+assert.equal(lastState(returning).disconnectedTextArea, true);
+requestReturn();
+assert.equal(returning.focuses, 1);
+returning.focus(true, true, 'TEXTAREA');
+returning.refocus();
+assert.equal(lastState(returning).disconnectedTextArea, undefined);
+requestReturn();
+assert.equal(returning.focuses, 1, 'a reconnected editor needs no DOM focus call');
+returning.focus(false, false, 'BUTTON');
+returning.blur();
+assert.equal(lastState(returning).disconnectedTextArea, undefined);
+requestReturn();
+assert.equal(returning.focuses, 1, 'another DOM target must retain focus');
+returning.focus(false, false, 'TEXTAREA');
+returning.compose(true); returning.blur();
+assert.equal(lastState(returning).disconnectedTextArea, undefined);
+requestReturn();
+returning.compose(false); requestReturn();
+assert.equal(returning.focuses, 1, 'composition invalidates earlier focus requests even if the selection stayed put');
+for (const mode of ['hidden', 'context', 'readOnly', 'freeze']) {
+  const blocked = harness('본문', mode === 'readOnly');
+  if (mode === 'hidden') blocked.visibility('hidden');
+  if (mode === 'context') blocked.menu();
+  if (mode === 'freeze') blocked.send({ kind: 'freeze', id: 78, expectedVersion: 1 });
+  blocked.focus(false, false, 'TEXTAREA');
+  blocked.blur();
+  assert.equal(lastState(blocked).disconnectedTextArea, undefined, mode);
+}
 assert.equal(h.options.fontFamily, 'system-ui', 'missing host family uses a system font');
 for (const family of ['Malgun Gothic', 'Segoe UI', 'Yu Gothic UI', '맑은 고딕']) {
   const session = harness('Wi 한글', false, { fontFamily: family });
@@ -371,6 +434,25 @@ assert.equal(keys.messages().filter(m => m.kind === 'clipboard').length, 0, 'tru
 assert.equal(keys.options.emptySelectionClipboard, false); assert.equal(keys.options.copyWithSyntaxHighlighting, false); assert.equal(keys.options.multiCursorLimit, 1);
 
 function menuAction(h, action) { const menu = h.menu(); h.send({ kind: 'edit-command', ticketId: menu.id, action }); }
+const dismissed = harness('취소');
+const staleMenu = dismissed.menu(), activeMenu = dismissed.menu();
+dismissed.focus(false, false, 'TEXTAREA');
+dismissed.send({ kind: 'edit-cancel', ticketId: staleMenu.id });
+dismissed.send({ kind: 'edit-cancel', ticketId: activeMenu.id, epoch: 'other' });
+dismissed.blur();
+assert.equal(lastState(dismissed).disconnectedTextArea, undefined, 'another menu or document cannot dismiss this ticket');
+dismissed.send({ kind: 'edit-cancel', ticketId: activeMenu.id });
+dismissed.send({ kind: 'edit-command', ticketId: activeMenu.id, action: 'selectAll' });
+dismissed.blur();
+assert.equal(lastState(dismissed).disconnectedTextArea, true, 'dismissal allows the next blur to be reported');
+assert.equal(dismissed.focuses, 0, 'cancel and late command do not move focus');
+assert.deepEqual(dismissed.selection, { anchor: 0, position: 0 });
+assert.equal(dismissed.text, '취소');
+const currentMenu = dismissed.menu();
+dismissed.send({ kind: 'edit-cancel', ticketId: activeMenu.id });
+dismissed.send({ kind: 'edit-command', ticketId: currentMenu.id, action: 'selectAll' });
+assert.deepEqual(dismissed.selection, { anchor: 0, position: 2 }, 'a newer command still runs once');
+assert.equal(dismissed.focuses, 1);
 function clipboardResult(h, text, ok = true) {
   const pending = h.messages().findLast(m => m.kind === 'clipboard');
   h.send({ kind: 'clipboard-result', ticketId: pending.id, text, ok });

@@ -32,6 +32,12 @@ public readonly record struct ThumbnailAccessPlan(bool CachedOnly, bool ReadAudi
         new(automatic || !canReadContent, !automatic && canReadContent && wantAudio);
 }
 
+/// <summary>셸 캐시의 그림과 로컬에서 읽은 정보는 완료 시점의 사용 조건이 다르다.</summary>
+public readonly record struct ThumbnailPublication(bool DiscardOriginal, bool ClearAudio)
+{
+    public string? Audio(string? current, string? cached) => ClearAudio ? null : current ?? cached;
+}
+
 /// <summary>프로세스 경로별 자동 예산. 퇴출/환불/수명 재설정이 없어 VM 교체로 부활하지 않는다.</summary>
 public sealed class ThumbnailRetryRegistry(int capacity = 4096, TimeProvider? clock = null)
 {

@@ -9,6 +9,7 @@ public sealed record OfficeFrame(double X, double Y, double Width, double Height
 public sealed record OfficeChartSeries(string Name, IReadOnlyList<double> Values);
 public sealed record OfficeChart(string Title, bool Line, IReadOnlyList<string> Labels, IReadOnlyList<OfficeChartSeries> Series)
 {
+    public bool Pie { get; init; }
     // 0을 포함한 선형 축. 음수 막대도 기준선 아래로 표시한다.
     public double Minimum { get; } = Math.Min(0, Series.Min(s => s.Values.Min()));
     public double Maximum { get; } = Math.Max(0, Series.Max(s => s.Values.Max()));
@@ -17,6 +18,19 @@ public sealed record OfficeChart(string Title, bool Line, IReadOnlyList<string> 
 
 public static partial class OfficeTextReader
 {
+    private static XElement? SlideOwner(XElement frame)
+    {
+        XNamespace draw = Draw;
+        if (frame.Name != draw + "frame" || frame.Attribute(draw + "transform") is not null) return null;
+        var owner = frame.Parent;
+        while (owner?.Name == draw + "g")
+        {
+            if (owner.Attributes().Any(a => a.Name.LocalName is "transform" or "x" or "y")) return null;
+            owner = owner.Parent;
+        }
+        return owner?.Name == draw + "page" ? owner : null;
+    }
+
     private static IReadOnlyList<OfficeGraphicPage> ReadSlides(XElement body, XDocument styles,
         PreviewText output, CancellationToken cancel)
     {
@@ -56,16 +70,17 @@ public static partial class OfficeTextReader
             var frames = new List<OfficeFrame>();
             var points = 0;
             var characters = 0;
-            foreach (var frame in page.Elements(draw + "frame"))
+            foreach (var frame in page.Descendants(draw + "frame"))
             {
                 cancel.ThrowIfCancellationRequested();
-                if (frame.Attribute(draw + "transform") is not null) continue;
+                if (SlideOwner(frame) != page) continue;
                 var x = Length(frame.Attribute(svg + "x"));
                 var y = Length(frame.Attribute(svg + "y"));
                 var w = Length(frame.Attribute(svg + "width"));
                 var h = Length(frame.Attribute(svg + "height"));
                 if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > size.Width + .1 || y + h > size.Height + .1) continue;
-                if (frame.Element(draw + "text-box") is { } box && output.FrameText.TryGetValue(box, out var text)
+                var content = frame.Element(draw + "text-box") ?? frame.Element(draw + "object");
+                if (content is not null && output.FrameText.TryGetValue(content, out var text)
                     && !string.IsNullOrWhiteSpace(text))
                 {
                     characters += text.Length;
@@ -104,7 +119,8 @@ public static partial class OfficeTextReader
         XNamespace c = Chart, table = Table, office = Office, text = TextNs;
         // 한 축의 명시적 범주·계열만 지원한다. 표 순서로 계열을 추정하지 않는다.
         var kind = (string?)chart.Attribute(c + "class");
-        if (kind is not ("chart:bar" or "chart:line") || chart.GetNamespaceOfPrefix("chart") != c ||
+        var pie = kind == "chart:circle";
+        if (kind is not ("chart:bar" or "chart:line" or "chart:circle") || chart.GetNamespaceOfPrefix("chart") != c ||
             chart.Elements(c + "plot-area").Take(2).Count() != 1 ||
             chart.Elements(table + "table").Take(2).Count() != 1) return null;
         var plot = chart.Element(c + "plot-area")!;
@@ -114,6 +130,7 @@ public static partial class OfficeTextReader
             (a.Name.LocalName is "stacked" or "percentage" or "three-dimensional" or "vertical" or "logarithmic" or "reverse-direction")
             && a.Value is not ("false" or "0"));
         if ((string?)data.Attribute(table + "name") != "local-table" || series.Length is 0 or > 3 ||
+            pie && series.Length != 1 ||
             Unsupported(chart) || Unsupported(plot) ||
             chart.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))?.Value is not (null or ".") ||
             plot.Elements(c + "axis").Count(a => (string?)a.Attribute(c + "dimension") == "x") != 1 ||
@@ -128,6 +145,7 @@ public static partial class OfficeTextReader
             .SelectMany(axis => axis.Elements(c + "categories")).Take(2).ToArray();
         if (categories.Length != 1 ||
             Range((string?)categories[0].Attribute(table + "cell-range-address")) is not { } labels ||
+            pie && labels.Last - labels.First >= 8 ||
             (kind == "chart:line" && labels.First == labels.Last)) return null;
         var rows = data.Descendants(table + "table-row").Take(65).ToArray();
         if (rows.Length > 64 || rows.Length < labels.Last) return null;
@@ -174,12 +192,14 @@ public static partial class OfficeTextReader
                 if (cell is null || (string?)cell.Attribute(office + "value-type") != "float" ||
                     !double.TryParse((string?)cell.Attribute(office + "value"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number) || Math.Abs(number) > 1e100) return null;
+                if (pie && number < 0) return null;
                 numbers.Add(number);
             }
+            if (pie && !numbers.Any(n => n > 0)) return null;
             plots.Add(new(name, numbers));
         }
         var title = Plain(chart.Element(c + "title")?.Element(text + "p"));
-        return new(title is { Length: <= 160 } ? title : "", kind == "chart:line", names, plots);
+        return new(title is { Length: <= 160 } ? title : "", kind == "chart:line", names, plots) { Pie = pie };
 
         string? Label(int row, int column)
         {

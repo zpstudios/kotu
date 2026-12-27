@@ -9,6 +9,7 @@ namespace KOTU.Module.Document;
 public sealed partial class DocumentView
 {
     private EditorReturnFocus? _returnFocus;
+    private EditorFocusDeparture? _focusDeparture;
     private FindReturnFocus? _findReturn;
 
     private bool OwnsFindFocus => !_contentReleased && IsLoaded && XamlRoot is { } root &&
@@ -81,18 +82,20 @@ public sealed partial class DocumentView
 
     // 창 복귀 시 이미 이 WebView가 WinUI 입력 대상인 경우에만 DOM과의 연결을 확인한다.
     // 셸의 중립 버튼, 본문 밖의 입력란, 다른 창에서 초점을 가져오지 않는다.
-    private bool TryBeginReturnFocus()
+    private bool TryBeginReturnFocus(EditorFocusDeparture? departure)
     {
         if (_virtualEditor is not { HasActivated: true } pane || !pane.OwnsPanelShortcutFocus ||
             !CanReturnFocus(pane)) return false;
         var request = _returnFocus = new EditorReturnFocus(_openSeq, pane.SelectionGeneration);
         ObserveReadyFocus();
-        _ = CheckReturnFocusAsync(pane, request, delayed: true);
+        // 같은 본문에서 이탈한 뒤의 blur가 확인됐으면 첫 키 전에 동기적으로 WinUI를 연결한다.
+        // 기록을 쓸 수 없을 때는 실제 DOM을 확인한다. 최초 활성화의 지연 보정은 유지한다.
+        _ = CheckReturnFocusAsync(pane, request, delayed: departure is null, departure: departure);
         return true;
     }
 
-    private bool CanReturnFocus(VirtualEditorPane pane) =>
-        _activation?.State == InputActivationState.Activated && IsLoaded && !_contentReleased &&
+    private bool CanReturnFocus(VirtualEditorPane pane, InputActivationState state = InputActivationState.Activated) =>
+        _activation?.State == state && IsLoaded && !_contentReleased &&
         ReferenceEquals(pane, _virtualEditor) && pane.FocusSurfaceAttached &&
         XamlRoot is { } root && ReferenceEquals(root, pane.XamlRoot) &&
         IsActiveEditorAvailable && !IsActiveEditorReadOnly &&
@@ -101,7 +104,8 @@ public sealed partial class DocumentView
         !_searchInteractionActive && !_searchFlyoutOpen && !_findComposing && !_replaceComposing &&
         !_replaceBusy && !HasUnrelatedSearchPopup();
 
-    private async Task CheckReturnFocusAsync(VirtualEditorPane pane, EditorReturnFocus request, bool delayed)
+    private async Task CheckReturnFocusAsync(VirtualEditorPane pane, EditorReturnFocus request, bool delayed,
+        EditorFocusDeparture? departure = null)
     {
         // LostFocus가 활성화보다 수십 ms 늦거나 생략되는 경우에 대비한 단발성 확인.
         if (delayed) await Task.Delay(60);
@@ -112,7 +116,10 @@ public sealed partial class DocumentView
         try
         {
             if (!Current() || !pane.OwnsPanelShortcutFocus) return;
-            var target = await pane.ReadReturnFocusAsync().WaitAsync(TimeSpan.FromSeconds(1));
+            var disconnected = departure?.CanRelay(_openSeq, pane.Buffer, pane.SelectionGeneration,
+                pane.TakeDisconnectedTextAreaState()) == true;
+            var target = disconnected ? EditorFocusTarget.DisconnectedTextArea :
+                await pane.ReadReturnFocusAsync().WaitAsync(TimeSpan.FromSeconds(1));
             if (!Current() || !pane.OwnsPanelShortcutFocus) return;
             var action = request.Decide(target, _readyFocus is not null, _openSeq, pane.SelectionGeneration);
             if (action == EditorFocusAction.ResumeStartup && _readyFocus is { } startup)
@@ -135,6 +142,7 @@ public sealed partial class DocumentView
     private void EndReturnFocus()
     {
         _returnFocus = null;
+        _focusDeparture = null;
         _findReturn = null;
         if (_readyFocus is null) RemoveFocusInputHandlers();
     }

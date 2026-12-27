@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.443.0.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.443.3.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -266,6 +266,7 @@ The installed app keeps a local recovery copy of unsaved text after a pause in t
   renderer does not know stays as it was written. Markdown files over about 1 MB of text open
   straight in the editor, and at that size the view button locks the editor instead of rendering
   the preview.
+- In a formatted Markdown preview, use the up and down arrows to scroll in small steps, or `Page Up` and `Page Down` to move a screen at a time. `Home` and `End` go to the beginning and end. `Ctrl+0` resets document zoom to 100%.
 - **Markdown tables** use a header and a matching separator row (at least three hyphens per cell).
   Colons select left, center or right alignment for the whole column. Missing body cells are empty;
   extra cells are ignored. Cells wrap within the document width and support the same emphasis,
@@ -374,7 +375,7 @@ editor either way.
   or choose **Original**, **Contain**, **Fit width** or **Fit height**, as you would for a PDF.
 - Choose **Text view** in the bottom bar to select and copy HWP text. `.hwpx`, `.odt`, `.ods` and `.odp`
   open directly as text previews. **Copy text** copies the displayed text and `A−` / `A+` change its size.
-- OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. Supported ODP slides show text boxes and charts in their saved positions. For ODT and ODS, choose Chart view to see supported embedded bar and line charts. Some objects and formatting may be omitted. Showing a search match switches to text view. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.
+- OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. ODP slides can show grouped text boxes and charts in their saved positions when the group has no transforms. In ODT and ODS, choose Chart view to see supported bar charts, line charts and pie charts with one data series of up to eight values. Text view can show the StarMath notation or plain text saved with an embedded formula. Some objects and formatting may be omitted. Showing a search match switches to text view. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.
 - HWP 3.x and encrypted, DRM-protected or distribution-only documents are not supported. Very large previews
   stop at 200,000 characters and say so on screen. KOTU never uploads or modifies these documents.
 - **Settings → Credits** identifies Hancom's public HWP document file specification for text previews

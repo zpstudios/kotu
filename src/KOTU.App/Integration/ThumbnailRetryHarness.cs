@@ -76,6 +76,7 @@ internal static class ThumbnailRetryHarness
             _trace("Application resource dictionary assigned");
             Resources.MergedDictionaries.Add(new XamlControlsResources());
             _trace("XamlControlsResources ready");
+            Resources["KotuControlFontFamily"] = Microsoft.UI.Xaml.Media.FontFamily.XamlAutoFontFamily;
             var style = new Style(typeof(Button));
             style.Setters.Add(new Setter(FrameworkElement.WidthProperty, 32d));
             style.Setters.Add(new Setter(FrameworkElement.HeightProperty, 32d));

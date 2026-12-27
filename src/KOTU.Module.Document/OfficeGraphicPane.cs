@@ -147,6 +147,17 @@ internal sealed class OfficeGraphicPane(ContentControl host, IReadOnlyList<Offic
             Caption(chart.Title, 0, 0, width, font * 1.3, ink);
             top += font * 1.8;
         }
+        if (chart.Pie)
+        {
+            var data = chart.Series[0];
+            if (data.Name.Length > 0)
+            {
+                Caption(data.Name, 0, top, width, font, ink);
+                top += font * 1.6;
+            }
+            PlotPie(frame, chart.Labels, data.Values, top, font, ink);
+            return;
+        }
         if (chart.Series.Any(s => s.Name.Length > 0))
         {
             var column = width / chart.Series.Count;
@@ -215,6 +226,51 @@ internal sealed class OfficeGraphicPane(ContentControl host, IReadOnlyList<Offic
             };
             ToolTipService.SetToolTip(label, text);
             Add(frame, label, x, y);
+        }
+    }
+
+    private static void PlotPie(Canvas frame, IReadOnlyList<string> labels, IReadOnlyList<double> values,
+        double top, double font, Brush ink)
+    {
+        SolidColorBrush[] colors = [Brush(13, 117, 136), Brush(225, 119, 55), Brush(96, 90, 185),
+            Brush(57, 154, 102), Brush(183, 68, 103), Brush(196, 148, 23), Brush(55, 112, 197), Brush(115, 86, 70)];
+        var height = frame.Height - top;
+        var radius = Math.Min(frame.Width * .225, height * .46);
+        var center = new Point(frame.Width * .245, top + height / 2);
+        var pitch = Math.Min(font * 2, height / labels.Count);
+        var labelSize = Math.Min(font, pitch * .68);
+        var x = frame.Width * .51;
+        var total = values.Sum();
+        var start = -Math.PI / 2;
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var label = $"{labels[i]}  {values[i]:G}";
+            if (values[i] > 0)
+            {
+                // 원 전체에 약 128개 점. 단일 양수 값은 완전한 원이며 0은 범례에만 남긴다.
+                var sweep = Math.Tau * (values[i] / total);
+                var steps = Math.Max(1, (int)Math.Ceiling(sweep * 128 / Math.Tau));
+                var sector = new Polygon { Fill = colors[i], Points = new PointCollection { center } };
+                for (var j = 0; j <= steps; j++)
+                {
+                    var angle = start + sweep * j / steps;
+                    sector.Points.Add(new Point(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle)));
+                }
+                ToolTipService.SetToolTip(sector, label);
+                Add(frame, sector, 0, 0);
+                start += sweep;
+            }
+            var y = center.Y + (i - labels.Count / 2.0) * pitch;
+            Add(frame, new Border { Width = labelSize, Height = labelSize, Background = colors[i] },
+                x, y + (pitch - labelSize) / 2);
+            var caption = new TextBlock
+            {
+                Text = label, FontSize = labelSize, Foreground = ink,
+                Width = frame.Width - x - labelSize - 6, Height = pitch,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            ToolTipService.SetToolTip(caption, label);
+            Add(frame, caption, x + labelSize + 4, y);
         }
     }
 

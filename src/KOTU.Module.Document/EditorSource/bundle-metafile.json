@@ -32954,12 +32954,12 @@
       "format": "esm"
     },
     "visual.js": {
-      "bytes": 11998,
+      "bytes": 12505,
       "imports": [],
       "format": "esm"
     },
     "editor.js": {
-      "bytes": 21346,
+      "bytes": 22102,
       "imports": [
         {
           "path": "node_modules/monaco-editor/esm/vs/editor/editor.main.js",
@@ -35023,7 +35023,7 @@
           "bytesInOutput": 5201
         },
         "node_modules/monaco-editor/esm/vs/editor/editor.main.js": {
-          "bytesInOutput": 279
+          "bytesInOutput": 277
         },
         "node_modules/monaco-editor/esm/vs/basic-languages/monaco.contribution.js": {
           "bytesInOutput": 5
@@ -35275,7 +35275,7 @@
           "bytesInOutput": 178
         },
         "node_modules/monaco-editor/esm/vs/language/css/monaco.contribution.js": {
-          "bytesInOutput": 2302
+          "bytesInOutput": 2306
         },
         "node_modules/monaco-editor/esm/vs/language/html/monaco.contribution.js": {
           "bytesInOutput": 2216
@@ -36148,13 +36148,13 @@
           "bytesInOutput": 442
         },
         "visual.js": {
-          "bytesInOutput": 6161
+          "bytesInOutput": 6336
         },
         "editor.js": {
-          "bytesInOutput": 12215
+          "bytesInOutput": 12589
         }
       },
-      "bytes": 3901532
+      "bytes": 3902083
     },
     "../VirtualEditor/codicon.ttf": {
       "imports": [],

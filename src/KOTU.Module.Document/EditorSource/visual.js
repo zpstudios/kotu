@@ -52,12 +52,41 @@ export function visibleDecorations(editor, model, visual, metrics) {
   return result;
 }
 
+// 첫 줄바꿈 계산 전에 실제 틀과 옵션을 확정한다. 이후 배율·테마 변경에도 같은 값을 쓴다.
+export function prepareVisuals(monaco, document, value) {
+  const visual = value || {}, metrics = visualMetrics(visual);
+  const host = document.getElementById('editor'), frameHost = document.getElementById('editor-frame');
+  frameHost.style.left = `${metrics.left}px`; frameHost.style.right = `${metrics.right}px`;
+  host.style.width = `${100 / metrics.renderScale}%`; host.style.height = `${100 / metrics.renderScale}%`;
+  host.style.transform = `scale(${metrics.renderScale})`;
+  const background = visual.background || '#00000000', foreground = visual.foreground || '#ffffff';
+  document.documentElement.style.background = background;
+  document.body.style.background = background;
+  monaco.editor.defineTheme('kotu', {
+    base: visual.highContrast ? (visual.light ? 'hc-light' : 'hc-black') : (visual.light ? 'vs' : 'vs-dark'),
+    inherit: true, rules: [], colors: {
+      'editor.background': background, 'editorGutter.background': background,
+      'editor.foreground': foreground, 'editorCursor.foreground': foreground,
+      'editor.selectionBackground': visual.selectionBackground || '#0078d4',
+      'editor.inactiveSelectionBackground': visual.selectionBackground || '#0078d4',
+      'editor.selectionForeground': visual.selectionForeground || '#ffffff',
+      'editor.selectionHighlightBackground': '#00000000'
+    }
+  });
+  const options = { fontSize: metrics.fontSize, lineHeight: metrics.editorLineHeight,
+    lineDecorationsWidth: metrics.gutter / metrics.renderScale,
+    scrollbar: { verticalScrollbarSize: 14 / metrics.renderScale, horizontalScrollbarSize: 14 / metrics.renderScale },
+    padding: { top: metrics.top / metrics.renderScale, bottom: metrics.bottom / metrics.renderScale }, theme: 'kotu', autoDetectHighContrast: false };
+  return { host, frameHost, visual, metrics, options };
+}
+
 export function createVisuals(monaco, editor, model, initial) {
-  const host = document.getElementById('editor'), frameHost = document.getElementById('editor-frame'), canvas = document.getElementById('decor');
+  const { frameHost } = initial, canvas = document.getElementById('decor');
   const numbersHost = document.getElementById('decor-numbers'), marksHost = document.getElementById('decor-marks');
   const numbers = [], marks = [];
   const context = canvas.getContext('2d');
-  let visual = {}, metrics = visualMetrics(), frame = null, disposed = false, applying = false;
+  let { visual, metrics } = initial;
+  let frame = null, disposed = false, applying = false;
   let previousHeight = editor.getLayoutInfo().height;
   const subscriptions = [];
   // The editor and decorations share actual DOM font/line boxes, including the small-zoom transform.
@@ -123,6 +152,15 @@ export function createVisuals(monaco, editor, model, initial) {
     previousHeight = editor.getLayoutInfo().height;
     schedule();
   }
+  function syncLayers() {
+    const foreground = visual.foreground || '#ffffff';
+    for (const layer of [numbersHost, marksHost]) {
+      editor.applyFontInfo(layer);
+      layer.style.color = foreground;
+      layer.style.width = `${100 / metrics.renderScale}%`; layer.style.height = `${100 / metrics.renderScale}%`;
+      layer.style.transform = `scale(${metrics.renderScale})`;
+    }
+  }
   function apply(value) {
     applying = true;
     const anchor = editor.getVisibleRanges()[0];
@@ -131,35 +169,11 @@ export function createVisuals(monaco, editor, model, initial) {
     const oldCaret = editor.hasTextFocus() && editor.getScrolledVisiblePosition(editor.getPosition());
     const caretWasVisible = oldCaret && oldCaret.top >= 0 && oldCaret.top + metrics.editorLineHeight <= editor.getLayoutInfo().height;
     const previousMetrics = metrics;
-    visual = { ...visual, ...value }; metrics = visualMetrics(visual);
-    frameHost.style.left = `${metrics.left}px`; frameHost.style.right = `${metrics.right}px`;
-    host.style.width = `${100 / metrics.renderScale}%`; host.style.height = `${100 / metrics.renderScale}%`;
-    host.style.transform = `scale(${metrics.renderScale})`;
-    const background = visual.background || '#00000000', foreground = visual.foreground || '#ffffff';
-    document.documentElement.style.background = background;
-    document.body.style.background = background;
-    monaco.editor.defineTheme('kotu', {
-      base: visual.highContrast ? (visual.light ? 'hc-light' : 'hc-black') : (visual.light ? 'vs' : 'vs-dark'),
-      inherit: true, rules: [], colors: {
-        'editor.background': background, 'editorGutter.background': background,
-        'editor.foreground': foreground, 'editorCursor.foreground': foreground,
-        'editor.selectionBackground': visual.selectionBackground || '#0078d4',
-        'editor.inactiveSelectionBackground': visual.selectionBackground || '#0078d4',
-        'editor.selectionForeground': visual.selectionForeground || '#ffffff',
-        'editor.selectionHighlightBackground': '#00000000'
-      }
-    });
-    editor.updateOptions({ fontSize: metrics.fontSize, lineHeight: metrics.editorLineHeight,
-      lineDecorationsWidth: metrics.gutter / metrics.renderScale,
-      scrollbar: { verticalScrollbarSize: 14 / metrics.renderScale, horizontalScrollbarSize: 14 / metrics.renderScale },
-      padding: { top: metrics.top / metrics.renderScale, bottom: metrics.bottom / metrics.renderScale }, theme: 'kotu', autoDetectHighContrast: false });
+    const next = prepareVisuals(monaco, document, { ...visual, ...value });
+    visual = next.visual; metrics = next.metrics;
+    editor.updateOptions(next.options);
     editor.layout();
-    for (const layer of [numbersHost, marksHost]) {
-      editor.applyFontInfo(layer);
-      layer.style.color = foreground;
-      layer.style.width = `${100 / metrics.renderScale}%`; layer.style.height = `${100 / metrics.renderScale}%`;
-      layer.style.transform = `scale(${metrics.renderScale})`;
-    }
+    syncLayers();
     const geometryChanged = previousMetrics.scale !== metrics.scale || previousMetrics.gutter !== metrics.gutter;
     if (geometryChanged && position && before) editor.setScrollTop(editor.getTopForPosition(position.lineNumber, position.column) - before.top * previousMetrics.renderScale / metrics.renderScale);
     if (geometryChanged && caretWasVisible) keepCaretVisible();
@@ -171,7 +185,8 @@ export function createVisuals(monaco, editor, model, initial) {
     editor.onDidContentSizeChange(schedule), model.onDidChangeContent(schedule),
     editor.onDidChangeCursorSelection(() => { keepCaretVisible(); schedule(); }));
   document.addEventListener('visibilitychange', schedule);
-  apply(initial || {});
+  syncLayers();
+  schedule();
   return { apply, viewport() {
     const layout = editor.getLayoutInfo(), q = metrics.renderScale;
     return { top: editor.getScrollTop() * q, left: editor.getScrollLeft() * q,

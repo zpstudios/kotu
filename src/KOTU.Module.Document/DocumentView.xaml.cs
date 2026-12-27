@@ -324,6 +324,11 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         // A261: 리사이즈는 정착 절반(SettleRenderZoom) 직행 — 줌 제스처가 아니라 디바운스로
         // 미룰 이유가 없고, 종전 동작(즉시 재랩)이 그대로다.
         RenderPane.SizeChanged += (_, _) => SettleRenderZoom();
+        RenderPane.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => CancelMarkdownEdge()), true);
+        RenderPane.AddHandler(PointerWheelChangedEvent, new PointerEventHandler((_, args) =>
+        {
+            if (!args.KeyModifiers.HasFlag(VirtualKeyModifiers.Control)) CancelMarkdownEdge();
+        }), true);
         // A262: Ctrl+휠 데드존 폴백 — 프레젠터 훅 3곳(에디터·렌더 EnsureZoomWheelHook류,
         // PdfPane.HookScroll)은 템플릿 내부 ScrollContentPresenter 한정이라 패딩 띠·스크롤바·
         // 여백(RootGrid) 위에서는 핸들러가 안 불린다. 뷰 루트에서 handledEventsToo로 한 번 더
@@ -394,6 +399,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
             // 수 있어 타이머 정지·플러시가 ①보다 뒤라야 한다).
             FlushPendingZoomApply();
             _renderSettleTimer?.Stop();
+            CancelMarkdownEdge();
             _zoomSaveTimer?.Stop();
             FlushZoomSave();
             // A177 ⓐ: 보류 중 지연 대입 해제 — CompositionTarget.Rendering은 static 이벤트라
@@ -870,9 +876,13 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var scale = _zoomPercent / 100.0;
         if (Math.Abs(RenderPane.ZoomFactor - scale) > 0.001)
         {
+            if (_markdownEdge?.End == true || MarkdownRenderBatch.AtEnd(RenderPane.VerticalOffset, RenderPane.ScrollableHeight))
+                RequestMarkdownEdge(end: true, waitForZoom: true);
+            double? top = _markdownWindow is null ? null : MarkdownRenderBatch.ZoomTop(
+                RenderPane.VerticalOffset, RenderPane.ExtentHeight, RenderPane.ViewportHeight, scale / RenderPane.ZoomFactor);
             PinRenderZoomFactor(scale);
-            // 오프셋 무이동(null) — 앵커 복원은 정착 절반의 몫(여기서 하면 낡은 랩 폭 기준이다)
-            RenderPane.ChangeView(null, null, (float)scale, disableAnimation: true);
+            // 가상 목록은 현재 중앙을 배율에 맞게 옮기고 재랩 때는 ScrollViewer 앵커가 같은 행을 붙든다.
+            RenderPane.ChangeView(null, top, (float)scale, disableAnimation: true);
         }
         ScheduleRenderZoomSettle();
     }
@@ -943,7 +953,29 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var width = viewportW / scale;
         var widthChanged = double.IsNaN(RenderStack.Width) || Math.Abs(RenderStack.Width - width) > 0.5;
         var zoomChanged = Math.Abs(RenderPane.ZoomFactor - scale) > 0.001;
-        if (!widthChanged && !zoomChanged) return; // 세로만 변한 리사이즈 등 — 스크롤을 건드리지 않는다
+        var padding = RenderStack.Padding;
+        var bottom = MarkdownRenderBatch.BottomPadding(scale);
+        var paddingChanged = Math.Abs(padding.Bottom - bottom) > 0.01;
+        if (_markdownEdge is { } pending && pending.Document == _openSeq && pending.Sequence == _renderSeq)
+            RequestMarkdownEdge(pending.End);
+        else if ((widthChanged || zoomChanged || paddingChanged) &&
+            MarkdownRenderBatch.AtEnd(RenderPane.VerticalOffset, RenderPane.ScrollableHeight))
+            RequestMarkdownEdge(end: true);
+        if (!widthChanged && !zoomChanged && !paddingChanged) return;
+        if (paddingChanged) RenderStack.Padding = new Thickness(padding.Left, padding.Top, padding.Right, bottom);
+        if (_markdownWindow is not null)
+        {
+            // 가상 높이는 현재 실체화된 행에 따라 달라진다. 강제 레이아웃과 추정 전체 높이 보정은 피한다.
+            if (zoomChanged)
+            {
+                var virtualTop = MarkdownRenderBatch.ZoomTop(RenderPane.VerticalOffset, RenderPane.ExtentHeight,
+                    RenderPane.ViewportHeight, scale / RenderPane.ZoomFactor);
+                PinRenderZoomFactor(scale);
+                RenderPane.ChangeView(null, virtualTop, (float)scale, disableAnimation: true);
+            }
+            if (widthChanged) RenderStack.Width = width;
+            return;
+        }
 
         // 앵커: 뷰포트 세로 중앙이 콘텐츠 전체 높이에서 차지하는 비율(줌 좌표계 분자·분모 동일 —
         // 배율 무관 비율값). 빈 판(extent 0)은 머리로.
@@ -1833,9 +1865,14 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         var seq = ++_renderSeq;
         var text = EditorText; // A142 ①ⓑ: UI 스레드에서 스냅샷 확보 — 워커는 이 복사본만 읽는다
         IReadOnlyList<MdBlock> blocks;
+        IReadOnlyList<MarkdownRenderBatch.Part>? parts;
         try
         {
-            blocks = await Worker.Run(_ => MarkdownParser.Parse(text));
+            (blocks, parts) = await Worker.Run(_ =>
+            {
+                var parsed = MarkdownParser.Parse(text);
+                return (parsed, MarkdownRenderBatch.Windowed(parsed));
+            });
         }
         catch (OperationCanceledException)
         {
@@ -1844,13 +1881,20 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         catch (Exception)
         {
             blocks = MarkdownParser.Fallback(text); // Parse 자체 폴백의 이중 방어
+            parts = null;
         }
         if (seq != _renderSeq) return; // 그새 토글·파일 전환이 있었다 — 낡은 결과 폐기
 
         try
         {
+            if (parts is not null)
+            {
+                PublishWindowedMarkdown(parts, text, seq);
+                _renderBlocks = blocks;
+                return;
+            }
             // A193: 첫 조각만 즉시 조립 — 첫 호출 전 Clear는 호출자 몫(AppendRange 계약).
-            RenderStack.Children.Clear();
+            ClearRenderStack();
             var first = MarkdownRenderBatch.Count(blocks, 0, RenderChunkBlocks);
             MarkdownRenderer.AppendRange(RenderStack, blocks, 0, first);
             // A211 배치 5: 판에 오른 모델을 인쇄가 재사용한다(요소가 아니라 모델 — 필드 주석).
@@ -1937,7 +1981,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         _renderBlocks = null;
         try
         {
-            RenderStack.Children.Clear();
+            ClearRenderStack();
             RenderStack.Children.Add(new TextBlock
             {
                 Text = text,
@@ -1950,7 +1994,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         {
             try
             {
-                RenderStack.Children.Clear();
+                ClearRenderStack();
             }
             catch (Exception)
             {
@@ -1962,6 +2006,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     /// <summary>A190: 편집 모드 복귀 — 렌더 내용은 남겨 둔다(다음 진입 시 통째 교체 — 재렌더는 토글 시점, 사양).</summary>
     private void ExitRenderMode(bool keepViewing = false)
     {
+        CancelMarkdownEdge();
         _renderSeq++; // 보류 중 파싱 무산(A193: 분할 조립 루프의 seq 대조도 이걸로 무산된다)
         StopRenderAppendLoop(); // A193: 진행 중 루프는 즉시 명시 해제 — 다음 틱을 기다리지 않는다
         _renderMode = false;
@@ -1970,6 +2015,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         UpdateEditorReadOnly(); // A224: 편집 복귀 — IsReadOnly 재산출(잘림 md는 렌더 자체가 없다)
         UpdateViewToggle();
         RenderPane.Visibility = Visibility.Collapsed;
+        if (_markdownWindow is not null) ClearRenderStack();
         RefreshActiveEditorSurface();
         _decor.Invalidate(); // A115: 에디터 복귀 — 다음 레이아웃에서 장식 재개
         UpdateDecorToggles(); // A215→A265: 편집 모드 복귀 — 표시 토글 재활성
@@ -1996,7 +2042,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
         UpdateEditorReadOnly(); // A224: 뷰 모드가 걷혔다 — IsReadOnly 재산출(잘림 축은 유지)
         _renderBlocks = null; // A211 배치 5: 판을 비웠다 — 모델도 함께(이전 문서 모델의 인쇄 유출 방지)
         RenderPane.Visibility = Visibility.Collapsed;
-        RenderStack.Children.Clear();
+        ClearRenderStack();
         UpdateViewToggle();
         // A343 ⓑ: 여기서 _renderMode·_htmlMode가 내려간다 — 안내판 판정이 그 두 표지를 보므로
         // 함께 재산출한다. ApplyLoadedText는 UpdateDecorToggles(에디터 표시 전환)를 이 리셋보다
@@ -2409,6 +2455,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
     private void OnRootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Handled) return;
+        if (TryHandleMarkdownKey(e.Key)) { e.Handled = true; return; }
         var pane = _pdfPane;
         if (pane is null || pane.Visibility != Visibility.Visible) return; // ⓐ PDF 모드가 아니다
         if (e.OriginalSource is TextBox or PasswordBox or RichEditBox) return; // ⓑ 텍스트 입력이 원 기능
@@ -3157,6 +3204,7 @@ public sealed partial class DocumentView : UserControl, ISettingsSnapshotSource,
                 _renderMode = false;
                 _renderBlocks = null;
                 RenderPane.Visibility = Visibility.Collapsed;
+                if (_markdownWindow is not null) ClearRenderStack();
                 ResetHtmlViewState();
                 UpdateEditorReadOnly();
                 RefreshActiveEditorSurface();

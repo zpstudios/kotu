@@ -170,8 +170,8 @@ public sealed partial class ThumbnailExplorer
                 host.Children.Clear();
                 host.Tag = pair.Value.Target;
                 host.Children.Add(MakePreviewImage(bitmap));
-                var info = pair.Value.Info ?? vm.AudioInfo;
-                if (info is not null) vm.AudioInfo = info;
+                var info = pair.Value.Publication.Audio(pair.Value.Info, vm.AudioInfo);
+                vm.AudioInfo = info;
                 if (info is not null) host.Children.Add(MakeAudioInfoBand(info));
                 if (PreviewTarget(host) != pair.Value.Target) QueuePreviewResize(host);
             }

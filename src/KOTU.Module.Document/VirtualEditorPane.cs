@@ -34,6 +34,8 @@ internal sealed partial class VirtualEditorPane : UserControl
     public readonly record struct EditorViewport(double Top, double Left, double Width, double Height);
     public EditorViewport Viewport { get; private set; }
     public long SelectionGeneration { get; private set; }
+    public long FocusStateSequence { get; private set; }
+    private bool _disconnectedTextArea;
     public event Action<IReadOnlyList<EditorDelta>>? Changed;
     public event Action? StateChanged;
     public event Action<string>? Shortcut;
@@ -297,6 +299,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             var version = root.GetProperty("version").GetInt32();
             if (kind == "change")
             {
+                _disconnectedTextArea = false;
                 var items = root.GetProperty("changes");
                 if (items.GetArrayLength() > VirtualDocumentBuffer.MaxChanges) throw new InvalidDataException("Too many editor changes.");
                 var changes = items.EnumerateArray().Select(c => new EditorDelta(c.GetProperty("offset").GetInt32(), c.GetProperty("length").GetInt32(), c.GetProperty("text").GetString()!)).ToArray();
@@ -309,6 +312,11 @@ internal sealed partial class VirtualEditorPane : UserControl
                 if (selectionGeneration < SelectionGeneration) throw new InvalidDataException("Invalid selection generation.");
                 SelectionGeneration = selectionGeneration;
                 Buffer.SetState(Buffer.Epoch, version, new(root.GetProperty("anchor").GetInt32(), root.GetProperty("position").GetInt32(), root.GetProperty("line").GetInt32(), root.GetProperty("column").GetInt32()), root.GetProperty("composing").GetBoolean());
+                // blur 이외의 다음 상태(특히 focus·조합)는 앞선 연결 상실을 즉시 무효화한다.
+                FocusStateSequence++;
+                _disconnectedTextArea = version == Buffer.Version && !Buffer.IsComposing && !IsFrozen &&
+                    _editMenu?.IsOpen != true && root.TryGetProperty("disconnectedTextArea", out var blur) &&
+                    blur.ValueKind == JsonValueKind.True;
                 var viewport = root.GetProperty("viewport");
                 Viewport = new(viewport.GetProperty("top").GetDouble(), viewport.GetProperty("left").GetDouble(), viewport.GetProperty("width").GetDouble(), viewport.GetProperty("height").GetDouble());
                 StateChanged?.Invoke();
@@ -321,7 +329,7 @@ internal sealed partial class VirtualEditorPane : UserControl
             else if (kind == "panel-shortcut") HandlePanelShortcut(root);
             else if (kind == "fullscreen-shortcut") HandleFullscreenShortcut(root);
             else if (kind == "shortcut") Shortcut?.Invoke(root.GetProperty("key").GetString()!);
-            else if (kind == "context") ShowEditMenu(root);
+            else if (kind == "context") { _disconnectedTextArea = false; ShowEditMenu(root); }
             else if (kind == "clipboard") _ = HandleClipboardAsync(root.Clone());
             else if (kind == "response")
             {
@@ -397,7 +405,7 @@ internal sealed partial class VirtualEditorPane : UserControl
         FocusNativeEditor();
         if (Buffer.IsComposing || selectionGeneration != SelectionGeneration ||
             (stillCurrent is not null && !stillCurrent())) throw new OperationCanceledException();
-        return RequestAsync("focus", new { selectionGeneration }, Buffer.Version, token);
+        return RequestAsync("focus", new { selectionGeneration, returning = stillCurrent is not null }, Buffer.Version, token);
     }
 
     public bool FocusSurfaceAttached => IsReady && !_closed && !_failed && _surfaceLifetime.IsAttached &&
@@ -411,6 +419,14 @@ internal sealed partial class VirtualEditorPane : UserControl
         var result = await core.ExecuteScriptAsync(
             "document.hasFocus() && document.visibilityState === 'visible' && document.activeElement?.tagName === 'TEXTAREA'");
         return result == "true" && OwnsPanelShortcutFocus;
+    }
+
+    public long? TakeDisconnectedTextAreaState()
+    {
+        var observed = _disconnectedTextArea;
+        _disconnectedTextArea = false;
+        return observed && _editMenu?.IsOpen != true && _view?.CoreWebView2?.Source == Origin + "/index.html#" + Buffer.Epoch
+            ? FocusStateSequence : null;
     }
 
     public async Task<EditorFocusTarget> ReadReturnFocusAsync()

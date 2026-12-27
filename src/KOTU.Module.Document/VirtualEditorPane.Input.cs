@@ -13,10 +13,24 @@ internal sealed partial class VirtualEditorPane
 
     private void ShowEditMenu(JsonElement message)
     {
-        if (!IsReady || _closed || _failed || !_surfaceLifetime.IsAttached || XamlRoot is null ||
-            Visibility != Visibility.Visible || Buffer.IsComposing || _view is not { } view) return;
-        _editMenu?.Hide();
         var id = message.GetProperty("id").GetInt64();
+        var settled = false;
+        void CancelMenu()
+        {
+            if (settled || _closed || _failed) return;
+            settled = true;
+            // 취소는 포커스를 바꾸지 않는다. 이전 메뉴의 늦은 Closed는 자기 요청만 해제한다.
+            try { Post(new { kind = "edit-cancel", epoch = Buffer.Epoch, ticketId = id }); }
+            catch (Exception) { /* 종료 중인 브라우저의 메뉴를 재시도하지 않는다. */ }
+        }
+
+        if (!IsReady || _closed || _failed || !_surfaceLifetime.IsAttached || XamlRoot is null ||
+            Visibility != Visibility.Visible || Buffer.IsComposing || _view is not { } view)
+        {
+            CancelMenu();
+            return;
+        }
+        _editMenu?.Hide();
         var selected = message.GetProperty("anchor").GetInt32() != message.GetProperty("position").GetInt32();
         var editable = message.GetProperty("editable").GetBoolean() && !IsFrozen;
         var canPaste = false;
@@ -28,18 +42,26 @@ internal sealed partial class VirtualEditorPane
         string? chosenAction = null;
         menu.Closed += (_, _) =>
         {
-            if (chosenAction is null || !ReferenceEquals(_editMenu, menu) || !ReferenceEquals(_view, view) ||
-                !IsReady || _closed || _failed || !_surfaceLifetime.IsAttached ||
-                XamlRoot is null || Visibility != Visibility.Visible) return;
+            if (settled) return;
+            var current = ReferenceEquals(_editMenu, menu);
+            if (current) _editMenu = null;
+            if (chosenAction is null || !current || !ReferenceEquals(_view, view) ||
+                !IsReady || _closed || _failed || !_surfaceLifetime.IsAttached || Buffer.IsComposing ||
+                XamlRoot is null || Visibility != Visibility.Visible)
+            {
+                CancelMenu();
+                return;
+            }
             try
             {
                 FocusNativeEditor();
                 // The ordered edit command restores DOM focus before queuing the action. No await may
                 // separate native focus and submission: a following Save must remain behind Paste/Cut.
                 Post(new { kind = "edit-command", epoch = Buffer.Epoch, ticketId = id, action = chosenAction });
+                settled = true;
             }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { ActionFailed?.Invoke(ex.Message); }
+            catch (OperationCanceledException) { CancelMenu(); }
+            catch (Exception ex) { CancelMenu(); ActionFailed?.Invoke(ex.Message); }
         };
         void Add(string text, string action, bool enabled)
         {
@@ -63,7 +85,12 @@ internal sealed partial class VirtualEditorPane
         var x = Math.Clamp(message.GetProperty("x").GetDouble(), 0, Math.Max(0, view.ActualWidth));
         var y = Math.Clamp(message.GetProperty("y").GetDouble(), 0, Math.Max(0, view.ActualHeight));
         try { menu.ShowAt(view, new FlyoutShowOptions { Position = new Point(x, y) }); }
-        catch (Exception ex) { _editMenu = null; ActionFailed?.Invoke("The edit menu could not be opened. " + ex.Message); }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_editMenu, menu)) _editMenu = null;
+            CancelMenu();
+            ActionFailed?.Invoke("The edit menu could not be opened. " + ex.Message);
+        }
     }
 
     private async Task HandleClipboardAsync(JsonElement message)

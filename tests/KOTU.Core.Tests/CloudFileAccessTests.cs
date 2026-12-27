@@ -6,6 +6,74 @@ namespace KOTU.Core.Tests;
 
 public sealed class CloudFileAccessTests
 {
+    [Fact]
+    public void Transient_block_and_late_recall_are_not_confirmed_blank_text()
+    {
+        var attributes = FileAttributes.Offline;
+        var reads = 0;
+        (bool Verified, string? Value) Read(string? text, bool recall = false) =>
+            CloudFileAccess.ReadLocalPreview("sample.txt", false, default, () =>
+            {
+                reads++;
+                if (recall) attributes = FileAttributes.Offline;
+                return text;
+            }, _ => attributes);
+
+        Assert.False(Read("never read").Verified);
+        Assert.Equal(0, reads);
+        attributes = FileAttributes.Normal;
+        var stale = Read("before transition", recall: true);
+        Assert.False(stale.Verified);
+        Assert.Null(stale.Value);
+        attributes = FileAttributes.Normal;
+        var blank = Read(null);
+        Assert.True(blank.Verified);
+        Assert.Null(blank.Value);
+        Assert.Equal("after transition", Read("after transition").Value);
+        Assert.Equal(3, reads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Recall_during_shell_wait_discards_local_pixels_and_both_audio_values(bool lookupFails)
+    {
+        var ordinary = ThumbnailAccessPlan.Create(false, true, true);
+        FileAttributes Probe(string _) => lookupFails ? throw new IOException() : FileAttributes.Offline;
+        var stale = CloudFileAccess.CompleteThumbnail("track.mp3", ordinary, false, default, Probe);
+        Assert.True(stale.DiscardOriginal);
+        Assert.Null(stale.Audio("new", "old"));
+        Assert.Null(stale.Audio(null, "old"));
+
+        var restricted = CloudFileAccess.RecheckThumbnail("track.mp3", ordinary, default, Probe);
+        var probes = 0;
+        var cached = CloudFileAccess.CompleteThumbnail("track.mp3", restricted, false, default,
+            _ => { probes++; return FileAttributes.Normal; });
+        Assert.Equal(0, probes);
+        Assert.False(cached.DiscardOriginal);
+        Assert.Null(cached.Audio("before recall", "old"));
+
+        var local = CloudFileAccess.CompleteThumbnail("track.mp3", ordinary, false, default,
+            _ => FileAttributes.ReparsePoint | FileAttributes.Archive);
+        Assert.False(local.DiscardOriginal);
+        Assert.Equal("new", local.Audio("new", "old"));
+        Assert.Equal("old", local.Audio(null, "old"));
+    }
+
+    [Fact]
+    public void Cached_retry_pixels_survive_access_change_without_reusing_stale_audio()
+    {
+        var retry = ThumbnailAccessPlan.Create(true, true, true);
+        var stale = CloudFileAccess.CompleteThumbnail("track.mp3", retry, true, default, _ => FileAttributes.Offline);
+        Assert.False(stale.DiscardOriginal);
+        Assert.Null(stale.Audio(null, "old"));
+        var cancelled = CloudFileAccess.CompleteThumbnail("track.mp3", retry, true, new CancellationToken(true));
+        Assert.False(cancelled.DiscardOriginal);
+        Assert.Null(cancelled.Audio(null, "old"));
+        var local = CloudFileAccess.CompleteThumbnail("track.mp3", retry, true, default, _ => FileAttributes.Normal);
+        Assert.Equal("old", local.Audio(null, "old"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

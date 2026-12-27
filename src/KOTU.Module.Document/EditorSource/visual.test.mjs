@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { visualMetrics, visibleDecorations, createVisuals } from './visual.js';
+import { visualMetrics, visibleDecorations, prepareVisuals, createVisuals } from './visual.js';
 
 const visual = { zoomPercent: 100, gutterDigits: 3, decorEnabled: true, showGuides: true, showMarks: true };
 for (const zoom of [20, 30, 40, 50, 100, 130, 200, 500]) {
@@ -80,6 +80,7 @@ globalThis.cancelAnimationFrame = id => frames.delete(id);
 const events = {};
 const subscribe = key => callback => { subscriptions++; events[key] = callback; return { dispose() { unsubscriptions++; } }; };
 const options = {}, themes = [], scrolls = [];
+let updates = 0, layouts = 0;
 const editor = {
   getVisibleRanges: () => [{ startLineNumber: 5, startColumn: 3, endLineNumber: 8 }],
   getScrolledVisiblePosition: p => ({ top: p.lineNumber === 99 ? caretTop : -4, left: 20 }),
@@ -87,7 +88,7 @@ const editor = {
   getLayoutInfo: () => ({ width: 700, height: 600, contentLeft: options.lineDecorationsWidth,
     contentWidth: 700 - options.lineDecorationsWidth, verticalScrollbarWidth: 14 }),
   getScrollTop: () => scroll, getScrollLeft: () => 0, setScrollTop(value) { scrolls.push(value); scroll = value; },
-  getTopForPosition: () => 1200, updateOptions(value) { Object.assign(options, value); }, layout() {},
+  getTopForPosition: () => 1200, updateOptions(value) { updates++; Object.assign(options, value); }, layout() { layouts++; },
   getTopForLineNumber: line => 1200 + (line - 5) * options.lineHeight,
   getBottomForLineNumber: line => 1200 + (line - 4) * options.lineHeight,
   applyFontInfo(node) { Object.assign(node.style, { fontFamily: '"Malgun Gothic", system-ui',
@@ -96,9 +97,20 @@ const editor = {
   onDidContentSizeChange: subscribe('size'), onDidChangeCursorSelection: subscribe('cursor')
 };
 const model = { onDidChangeContent: subscribe('change'), getLineCount: () => 8, getLineMaxColumn: () => 8 };
-const api = createVisuals({ editor: { defineTheme: (_, theme) => themes.push(theme) } }, editor, model, { ...visual, decorEnabled: false });
-scrolls.length = 0;
+const monaco = { editor: { defineTheme: (_, theme) => themes.push(theme) } };
+const initial = prepareVisuals(monaco, document, { ...visual, decorEnabled: false, foreground: '#ffeedd' });
+Object.assign(options, initial.options);
+const api = createVisuals(monaco, editor, model, initial);
+assert.deepEqual([updates, layouts, scrolls.length, themes.length], [0, 0, 0, 1], 'no second layout or anchor correction on attach');
+assert.equal(options.lineDecorationsWidth, 36); assert.equal(options.lineHeight, 19);
+assert.deepEqual(api.viewport(), { top: 1000, left: 0, width: 748, height: 600 });
+assert.equal(frames.size, 1, 'initial decoration frame is still scheduled');
+for (const id of ['decor-numbers', 'decor-marks']) {
+  assert.equal(nodes[id].style.color, '#ffeedd');
+  assert.equal(nodes[id].style.lineHeight, '19px');
+}
 api.apply({ background: '#00000000', foreground: '#eeeeee', showGuides: false });
+assert.deepEqual([updates, layouts, themes.length], [1, 1, 2], 'live updates still apply and lay out');
 assert.equal(scrolls.length, 0, 'theme/toggle never jumps to a scrolled-away caret');
 api.apply({ zoomPercent: 200 });
 assert.deepEqual(scrolls, [1204], 'zoom restores top anchor without revealing far-off caret');
