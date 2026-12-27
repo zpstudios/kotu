@@ -19,6 +19,8 @@
 - **이동·확대**. p06에서 첫 End 후 맨 아래까지 97이 남아 마지막 문장이 가려졌다. 축소 시 하단 여백을 확보하고 이동 후 한 번 보정했다. p07 `trace-11396.txt`와 `md3-*`에서 20·50·100·110% 끝 위치, Home·Page Down·Ctrl+0, 확대 후 같은 문단을 확인했다. `Split.md`의 원문 수정·취소, 편집기 Page Down과 오른쪽 End·Home, 검색란의 키 소유를 확인했다. 첫 분할 때만 제목이 46만큼 올라간 문제를 따로 수정했다.
 - **오피스**. `Summary.odt`의 명시 쪽 나누기와 저장 수식 표기, `Channels.odp`의 중첩 그룹과 원형 차트를 검사했다. 기존 판독기는 차트 표를 읽었으나 그래픽과 저장 수식은 보이지 않았다. 수정 뒤 두 쪽과 `a over b`, 슬라이드의 프레임 3개, 두 차트의 44·32·24를 확인했다(`od-before`, `od-after`). 첫 합성 파일 두 개는 그리기 네임스페이스를 잘못 지정해 비교에서 제외했다. 원본과 같은 정밀 조판, 수식 실행·갱신은 제공하지 않는다.
 - **로컬 검수**. `r01` Release x64의 8개 프로젝트 2,055시험과 검수판·독립 실행판 확인을 통과했다. 로컬은 기존 네이티브 구성요소를 재사용했다. 일반 진입점의 검수판에서 12만 번째 줄, Markdown 첫 End와 분할 첫 제목·입력·실행 취소, ODT 쪽 번호·수식·차트, ODP 그룹 배치와 텍스트 전환을 확인했다(`final-*`). 합성 파일 9개 불변, 남은 초안 0개, 검수 설정 원문 복원과 정식 설정 불변을 확인했다. 실제 IME·동기화 중 전환은 위의 미확인 범위에 남긴다.
+- [v0.443.3](https://github.com/zpstudios/kotu/releases/tag/v0.443.3) 제품 `1f87f73b7d24133b4bcab13ce31f39245b191749`의 [build](https://github.com/zpstudios/kotu/actions/runs/52059912259/job/160970361887)와 [release](https://github.com/zpstudios/kotu/actions/runs/52059912234/job/160970362448)는 각각 8개 프로젝트 2,055시험을 통과했다. 두 작업 모두 네이티브 녹화 엔진을 새로 빌드했다. 관리 코드 빌드는 경고·오류 0건이었다. GitHub Actions에 Node.js 20 지원 종료 관련 경고가 있었다. 공개 태그·최신 버전·변경 설명과 자산 8개의 메타데이터를 확인하고 Full·Delta·Setup 및 업데이트 피드 3개를 내려받아 대조했다. Portable·Standalone은 공개 메타데이터만 대조했다(`official-ci.json`, `official-release/verification.json`).
+- 하드웨어 화면에서 미저장 표시가 없는 것을 확인하고 정식 앱을 정상 종료했다. 교체 직전 정상 종료로 설정이 바뀌지 않았다. [백업](#protected-material) 검증 뒤 공식 Setup으로 설치했다. 공식 패키지와 설치 파일 1,188개·451,756,457바이트를 대조했다. 도우미 두 경로를 포함하며 WebView2 런타임 폴더 외 추가 파일은 없었다. 재시작 뒤 설정 52개 중 업데이트 확인 시각만 바뀌었다. 하드웨어 정보와 성능 그래프 갱신을 확인했다. 시작 오류 기록은 없었다(`installed-release-after-start.json`, `official-before-0.jpg`, `official-ready-0.jpg`).
 
 <a id="a447-native-end"></a>
 ### A447 기본 편집기에서 긴 문서 끝의 글자 누락
@@ -367,6 +369,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.443.2 교체 전 설치·설정 백업 | `artifacts/a462-sequence/pre-update-backup/`의 1,189파일·451,717,846바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.3.json`을 대조했다. |
 | v0.443.1 교체 전 설치·설정 백업 | `artifacts/a447-native-end/pre-update-backup/`의 1,189파일·451,713,462바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.2.json`을 대조했다. |
 | v0.443.0 교체 전 설치·설정 백업 | `artifacts/a447-startup-bound/pre-update-backup/`의 1,189파일·451,709,366바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.1.json`을 대조했다. |
 | v0.442.18 교체 전 설치·설정 백업 | `artifacts/a461-tools/pre-update-backup/`의 1,189파일·451,549,327바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.0.json`을 대조했다. |
