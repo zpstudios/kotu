@@ -13,6 +13,8 @@
 - 첫 수정에서 하단 입력은 복구됐다. 첫 쪽이 열릴 때와 쪽 버튼을 누른 뒤에는 초점이 본문 밖에 남았다. `diag-*.jpg`에서 각각 PageHost와 맞춤 버튼을 확인했다. 두 번째 수정에서는 Shift+Tab이 본문에 머물고 텍스트 보기 전환 직후 Page Down이 동작하지 않았다. `r01-*.jpg`와 `r02-*.jpg`에 중간 검수 결과를 남겼다.
 - 최종 검수판은 [본문 초점 처리](../features/editor/office-text-preview-A45.md)와 이동을 확인했다. 첫 Page Down, 본문을 누르고 하단 여백을 클릭한 뒤 Page Up, 검색란에서 파일명을 누른 뒤 Page Down, 원본 크기에서 여백·쪽수 표시 클릭 후 위아래 방향키가 동작했다. 쪽 버튼·맞춤 메뉴 사용 직후와 텍스트 보기 전환 직후에도 이동했다. Tab으로 검색란에 진입하고 문자를 입력·삭제했다. 검색 중 Page Down은 쪽을 바꾸지 않았다. Shift+Tab은 본문에서 빠져나왔다. All Readable에서도 여백, Ctrl+F와 파일명 클릭 뒤의 쪽 이동을 확인했다.
 - 같은 폴더의 `r03-*.jpg`와 `r03-restoration.json`에서 검수판 정상 종료와 설정 원문 복원, 정식 설정·공개 샘플 보존을 확인했다. 실제 한글 조합 중 입력과 다른 화면 배율은 이번 실검수 범위 밖이다. 로컬 x64 검수판·독립 실행판 빌드와 8개 프로젝트 2,060시험, 공개 문서 두 개의 네 쪽 렌더링과 검색 검사를 통과했다. 로컬에서는 기존 네이티브 엔진을 재사용했다.
+- [v0.443.4](https://github.com/zpstudios/kotu/releases/tag/v0.443.4) 제품 `633e8254f58d534493d7077cfc6632db2329ef53`의 [build](https://github.com/zpstudios/kotu/actions/runs/52681424382/job/163036165232)와 [release](https://github.com/zpstudios/kotu/actions/runs/52681424384/job/163036165502)는 네이티브 녹화 엔진을 새로 빌드하고 각각 8개 프로젝트 2,060시험을 통과했다. 관리 코드 빌드의 경고·오류는 0건이었다. GitHub Actions에는 Node.js 20 지원 종료 경고가 있었다. 태그·최신 버전·공개 설명과 자산 8개의 메타데이터를 확인했다. Full·Delta·Setup과 피드 3개의 해시를 대조했다. Portable·Standalone은 공개 메타데이터만 대조했다(`official-ci.json`, `official-release/verification.json`).
+- 지정 PC의 정식 코투는 하드웨어 화면에서 정상 종료했다. 종료 전후 설정은 창 좌표 두 개만 달랐다(`close-settings-comparison.json`). [기존 설치와 설정 백업](#protected-material) 뒤 공식 Setup으로 교체하고 재시작했다. 도우미 2개를 포함해 공식 패키지 1,188파일이 일치했다. 설치 직전 설정 52개 중 업데이트 확인 시각만 바뀌었고 시작 오류 기록은 없었다. 정식판의 하드웨어 정보와 성능 그래프 갱신을 확인했다(`installed-release-after-start.json`, `official-before.jpg`, `official-after.jpg`, `official-ready.jpg`). HWP 키 조작은 별도 검수판에서 확인했다.
 
 <a id="a463-hwp"></a>
 ### A463 HWP 쪽 보기와 텍스트 미리보기 구분
@@ -387,6 +389,7 @@ v0.442.7 검수판에서 같은 조건으로 ‘바탕 화면’을 선택하고
 
 | 자료 | 회수 위치와 보호 범위 |
 |---|---|
+| v0.443.3 교체 전 설치·설정 백업 | `artifacts/a464-bar-keys/pre-update-backup/`의 1,189파일·451,761,692바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.4.json`을 대조했다. |
 | v0.443.2 교체 전 설치·설정 백업 | `artifacts/a462-sequence/pre-update-backup/`의 1,189파일·451,717,846바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.3.json`을 대조했다. |
 | v0.443.1 교체 전 설치·설정 백업 | `artifacts/a447-native-end/pre-update-backup/`의 1,189파일·451,713,462바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.2.json`을 대조했다. |
 | v0.443.0 교체 전 설치·설정 백업 | `artifacts/a447-startup-bound/pre-update-backup/`의 1,189파일·451,709,366바이트와 `backup-coverage.json`, 설정·로그 기록을 보호한다. 원본·사본과 설치 직전 `pre-install-v0.443.1.json`을 대조했다. |
