@@ -4,6 +4,14 @@
 
 ## 고정 원문
 
+<a id="a463-hwp"></a>
+### A463 HWP 쪽 보기와 텍스트 미리보기 구분
+
+- [제보](requirements-completed-index.md#a463)의 왼쪽 화면에는 `Text preview` 안내와 한·영 명세 고지, 복사와 글자 크기 버튼이 있다. 쪽 전환 버튼과 쪽 표시 실패 안내는 보이지 않는다. [v0.430.0의 안내문](https://github.com/zpstudios/kotu/blob/4403a0a12d2c0f443d4762df1141587aa5d9910b/src/KOTU.Module.Document/OfficeTextView.xaml#L11)과 [고지](https://github.com/zpstudios/kotu/blob/4403a0a12d2c0f443d4762df1141587aa5d9910b/src/KOTU.Module.Document/OfficeTextView.xaml.cs#L32-L33)가 일치한다. 두 파일은 v0.374.0과 v0.430.0에서 동일하다.
+- [v0.431.0](https://github.com/zpstudios/kotu/blob/b976c771bd62456a5482c09675a47681a3b50eec/src/KOTU.Module.Document/OfficeTextView.xaml.cs#L104-L114)부터 쪽 보기를 지원한다. v0.431.0~2는 수동 전환 시 보기 버튼이 남고 실패 시 별도 안내가 먼저 붙는다. [v0.431.3](https://github.com/zpstudios/kotu/blob/4c62efa9b04bae1e10511533d47fd2d8cde4f616/src/KOTU.Module.Document/OfficeTextView.xaml.cs#L36-L38)부터 HWP 본문에 해당 안내문을 기본으로 표시하지 않는다. [현행 동작](../features/editor/office-text-preview-A45.md)과 구분한다.
+- 이 PC의 정식판은 v0.443.3이었다. 같은 버전의 별도 검수판과 정식판의 rhwp 엔진 두 파일은 바이트가 같았고 뷰어 세 파일은 줄바꿈을 통일하면 일치했다. [공개 샘플 시험](../../eng/Test-HwpRenderer.mjs)에서 2문서 4쪽을 통과했다. 검수판으로 `sample-5017.hwp`를 열어 첫 쪽 표와 사진, 텍스트 전환 시 셀 줄 분리, 눈 모양 Page view로 복귀와 두 번째 쪽 이동을 확인했다. `artifacts/a463-hwp/`의 `page1.jpg`, `text.jpg`, `return.jpg`, `page2.jpg`와 `restoration.json`에 검수 결과를 남겼다. 검수 설정을 복원했고 정식 설정과 샘플은 불변이었다.
+- 캡처한 실행본의 버전과 해당 문서의 최신판 표시 결과는 [미확인](../REQUIREMENTS.md#a463)이다. 원본은 제공되지 않았다. 공개 문서 시험으로 제보 문서의 조판 정확도를 판정하지 않는다.
+
 <a id="a462-sequence"></a>
 ### A462 텍스트 편집기·입력·OneDrive·마크다운·오피스
 

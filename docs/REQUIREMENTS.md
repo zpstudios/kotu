@@ -1,12 +1,13 @@
 # KOTU 요구사항 — 실제 남은 일
 
-개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A462**, 마지막 후보 번호는 **44**이다.
+개발·조사·미확정 결정과 착수 조건만 둔다. 완료 결과·후보의 영구 주소는 [결과 색인](history/requirements-completed-index.md), 구현 후 검수는 [DEVICE-CHECKS](DEVICE-CHECKS.md), 확정 사양은 [제품 계약](features/product-contracts.md)이 정본이다. 미선택 항목은 착수 승인이 아니다. 마지막 등록 번호는 **A463**, 마지막 후보 번호는 **44**이다.
 
 <a id="open-work"></a>
 ## 열린 작업과 보류
 
 | ID | 상태 | 남은 일 유형 | 남은 일·착수 조건 | 근거 |
 |---|---|---|---|---|
+| <a id="a463"></a>A463 | 조사 | 조사 | HWP를 열 때 쪽 서식이 사라지는 [제보](history/requirements-completed-index.md#a463)다. [안내문·버튼 대조](history/evidence-index.md#a463-hwp)만으로 실행 버전을 확정할 수 없다. 캡처한 환경에서 Settings → About의 버전과 같은 문서의 현행 쪽 보기 결과를 확인한다. 최신판에서도 재현되면 비식별 예제로 쪽 보기 실패와 쪽 안의 배치 차이를 구분한다. | [A45 쪽 보기](features/editor/office-text-preview-A45.md) |
 | <a id="a441"></a>A441 | 조사 | 조사 | 12월 3일 선택한 다음 공개 직후 재확인은 v0.442.1에서 수행했고 격리·공식 앱 조회가 일치했다. v0.442.0 공개 뒤 원격 Full 0.441.1을 선택한 당시 로그는 확인했으나 HTTP 응답 부재로 원인은 미확정이다. 12월 2일 비인증 격리 조회에서는 차이가 재현되지 않았다. 새 로그·화면과 정확한 URL·헤더의 격리 응답을 보존했다. 과거 차이는 미재현이며, 다시 발생하면 해당 앱의 요청/응답을 확보해 공개·캐시 지연과 제품 문제를 구분한다. 현재 일치를 과거 원인 해결로, 공식 Setup 설치를 Updates 성공으로 세지 않는다. | [원요구·구현](history/requirements-completed-index.md#a441) · [관측·한계](DEVICE-CHECKS.md#a441) · [조사 근거](history/evidence-index.md#a441-update-check) |
 | <a id="a442"></a>A442 | 조사 | 조사 | 과거 업데이트·활성화와 함께 관측한 위치·DPI 차이의 최초 발생 원인은 전체가 특정되지 않았다. 추가 재현 시 조작·배율·실제 창과 저장값·종료 저장 순서를 함께 보존해 원인을 좁힌다. 시작 크기 제한·전체화면 복귀 수리와 구버전 종료 저장의 확인된 영향만으로 이전 차이의 인과 전체를 단정하지 않는다. | [원요구·수리 결과](history/requirements-completed-index.md#a442) · [통과·미관측 경계](DEVICE-CHECKS.md#a442) |
 | <a id="a439"></a>A439 | 보류 | 조사 | 12월 3일 선택·12월 11일 1번 재선택한 메뉴·버튼·전환 지연 조사다. 첫 Archive·선택 복원·Loaded 전후 트리 비용과 반복 High를 분리하며 r12/r11 비용 이동량·호출 삭제 효과는 미확정이다. r22는 손실·같은 QPC 상충으로 인과 미확정, r23은 관리자 요청 취소 오류로 수집 미시작이다. 12월 13일 사용자 요청으로 보류했다. 재개 지시 전에는 수집하거나 관리자 승인을 다시 요청하지 않는다. 실제 DPI·기하·앱 배율·트리·순서·캐시·외부 활동과 조작/무간섭 구간을 구분하고 실제 대기·수명·손실을 검증한다. r18 비교 부적격·r19 실패·r20 독립 스택 미연결, 실제 DLL/태그·원시 수명·버전·스택/키 귀속·CSwitch 규약 한계와 r15 taint를 유지한다. 승인창 주체/방법·r13/r14 실패·r23 취소 원인은 미확정이다. 비재현을 해결로 세거나 배율·스킨·CPU·UIA 인과를 임의 귀속하지 않는다. 수리 때 치수·선택·초점·앵커·이름 변경·원본 호출·캐시0.25를 보존한다. `baseline-menu-r1` 종료는 재현 시 조작·WER/덤프로 조사한다. | [원요구·제품 수리](features/shell/design-library-A427.md#a439) · [현재 실측·미확정 범위](features/shell/design-library-A427.md#a439-current-latency) · [검수 경계](DEVICE-CHECKS.md#a439) · [다음 행동](HANDOVER.md) |
