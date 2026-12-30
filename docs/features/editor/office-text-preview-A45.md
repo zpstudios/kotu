@@ -14,6 +14,8 @@ A438 in v0.435.0 adds read-only Ctrl+F, result navigation and current-match high
 
 The Document module and All Readable use the bundled [rhwp](https://github.com/edwardkim/rhwp/tree/v0.9.1) engine to lay out HWP 5.x files locally. Readers can move between pages containing text, table borders and embedded pictures, or switch to the existing selectable text preview. Documents stay on the PC. Available fonts and the engine's support for a document's objects can affect line breaks and placement. Editing, printing and page rendering for the other office formats remain outside this change.
 
+After a click on the file name or an empty part of the bottom bar, the HWP page still accepts keyboard commands. Page Up and Page Down turn pages. Up and Down scroll within the current page when there is room to scroll. Search inputs keep their own keyboard behavior. See [A464](../../history/evidence-index.md#a464-bar-keys).
+
 The text reader validates the file and passes the same in-memory bytes to the page viewer. A local WebView2 worker renders the selected page as an SVG image. The viewer discards the previous image when the new one is ready. If WebView2 or page rendering fails, the native text preview remains available.
 
 The [renderer test](../../../eng/Test-HwpRenderer.mjs) opens two public documents. In `pagedefs.hwp` it checks portrait and landscape A4 page sizes and the text on each page. In `sample-5017.hwp` it checks table borders and cell text on the first page, Korean text on the second page, and the original JPEG and PNG embedded in the corresponding pages. These checks cover four pages. Visual comparison with the source application on representative user documents remains open.

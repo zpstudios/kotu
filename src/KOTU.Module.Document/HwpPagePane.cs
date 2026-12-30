@@ -2,6 +2,7 @@ using System.Text.Json;
 using KOTU.Core.Contracts;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.Web.WebView2.Core;
 
 namespace KOTU.Module.Document;
@@ -332,7 +333,32 @@ internal sealed class HwpPagePane(ContentControl host, Action requestEscape) : I
         SendSearch(new { kind = "clear-search", id = ++_searchRequest });
     }
 
-    public void FocusDocument() => _view?.Focus(FocusState.Programmatic);
+    public void FocusDocument() => FocusDocument(fromBar: false);
+
+    internal void FocusDocument(bool fromBar)
+    {
+        if (_view is not { IsLoaded: true } view || view.XamlRoot is not { } root || !Current()) return;
+
+        bool Current() => !_closed && !_failed && host.IsLoaded && host.Visibility == Visibility.Visible &&
+            ReferenceEquals(host.Content, view) && ReferenceEquals(host.XamlRoot, root);
+
+        if (!fromBar || !ReadOnlyFindBar.Within(FocusManager.GetFocusedElement(root) as DependencyObject, view))
+        {
+            view.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        // 바를 눌러 브라우저 입력이 끊겨도 XAML 초점은 WebView에 남을 수 있다.
+        // 같은 요소에 다시 Focus만 하면 전환이 없으므로 이 쪽의 호스트를 잠깐 거친다.
+        var tabStop = host.IsTabStop;
+        try
+        {
+            host.IsTabStop = true;
+            if (host.Focus(FocusState.Programmatic) && Current() && ReferenceEquals(FocusManager.GetFocusedElement(root), host))
+                view.Focus(FocusState.Programmatic);
+        }
+        finally { host.IsTabStop = tabStop; }
+    }
 
     private void CancelSearchReplies()
     {

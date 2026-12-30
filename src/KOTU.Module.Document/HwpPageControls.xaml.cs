@@ -18,6 +18,7 @@ internal interface IOfficePageNavigation
 public sealed partial class HwpPageControls : UserControl
 {
     private IOfficePageNavigation? _pane;
+    private Action? _pointerCommand;
 
     public HwpPageControls()
     {
@@ -26,6 +27,12 @@ public sealed partial class HwpPageControls : UserControl
         Fit.Reapplied += () => _pane?.ReapplyFit();
         Fit.RegisterHotkeys(this);
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => Refresh());
+    }
+
+    internal void RegisterPointerCommand(Action command)
+    {
+        _pointerCommand = command;
+        Fit.RegisterPointerCommand(command);
     }
 
     internal void Attach(IOfficePageNavigation pane)
@@ -53,6 +60,14 @@ public sealed partial class HwpPageControls : UserControl
         Next.IsEnabled = ready && !pane!.IsPagePending && pane.PageIndex + 1 < pane.PageCount;
     }
 
-    private void PreviousClicked(object sender, RoutedEventArgs e) => _pane?.MovePage(-1);
-    private void NextClicked(object sender, RoutedEventArgs e) => _pane?.MovePage(1);
+    private void PreviousClicked(object sender, RoutedEventArgs e) => MovePage(Previous, -1);
+    private void NextClicked(object sender, RoutedEventArgs e) => MovePage(Next, 1);
+
+    private void MovePage(Button button, int step)
+    {
+        // 이동 중 두 버튼이 꺼지면서 Fit으로 초점이 옮겨지기 전에 클릭 방식을 기억한다.
+        var pointer = button.FocusState == FocusState.Pointer;
+        _pane?.MovePage(step);
+        if (pointer) _pointerCommand?.Invoke();
+    }
 }

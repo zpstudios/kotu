@@ -288,6 +288,13 @@ function observeBodyInteraction() {
   cancelSelection();
   bridge.postMessage({ kind: 'search-body-interaction' });
 }
+// Native arrow scrolling needs the scrollable main element when entering without a page click.
+function focusViewport() {
+  if (!closed && document.hasFocus() && document.activeElement === document.body)
+    viewport.focus({ preventScroll: true });
+}
+window.addEventListener('focus', focusViewport);
+focusViewport();
 window.addEventListener('pointerdown', observeBodyInteraction);
 window.addEventListener('wheel', event => {
   observeBodyInteraction();

@@ -1,6 +1,6 @@
 # KOTU — User Guide
 
-> **As of v0.443.3.** KOTU is under active development. This guide describes the behaviour of the
+> **As of v0.443.4.** KOTU is under active development. This guide describes the behaviour of the
 > version above; later releases may add or change things without this page being reissued.
 
 KOTU opens photos, videos, music, documents, archives and hardware information in a single window.
@@ -373,6 +373,7 @@ editor either way.
 
 - HWP 5.x files open in page view with tables and embedded images. Use the bottom bar to turn pages
   or choose **Original**, **Contain**, **Fit width** or **Fit height**, as you would for a PDF.
+- In page view, `Page Up` and `Page Down` turn pages even after you click the file name or an empty part of the bottom bar. Use `↑` and `↓` to scroll within a page taller than the window. Click the search field to type a query.
 - Choose **Text view** in the bottom bar to select and copy HWP text. `.hwpx`, `.odt`, `.ods` and `.odp`
   open directly as text previews. **Copy text** copies the displayed text and `A−` / `A+` change its size.
 - OpenDocument previews label saved page breaks in ODT files and number ODP slides. They can show embedded chart titles and data. ODP slides can show grouped text boxes and charts in their saved positions when the group has no transforms. In ODT and ODS, choose Chart view to see supported bar charts, line charts and pie charts with one data series of up to eight values. Text view can show the StarMath notation or plain text saved with an embedded formula. Some objects and formatting may be omitted. Showing a search match switches to text view. ODS cells show saved results or a notice if a formula has no saved result. KOTU does not recalculate formulas.
@@ -637,8 +638,8 @@ box or while you are typing to jump through the file list.
 | Document | `Ctrl` + numpad `*` | back to 100% |
 | Document | `A` | Original |
 | Document | `F` | re-apply the last Fit option |
-| Document | `↑` `↓` | scroll the PDF, about an eighth of the view |
-| Document | `Page Up` `Page Down` | scroll the PDF, about a full screen |
+| Document | `↑` `↓` | scroll within an HWP page or move about an eighth of a screen in a PDF |
+| Document | `Page Up` `Page Down` | turn HWP pages or scroll about one screen in a PDF |
 | Document | `Home` `End` | start / end of the PDF |
 | Archive | `E` | Extract here |
 | Archive | `T` | Extract... (choose a folder) |

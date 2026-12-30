@@ -45,6 +45,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
         {
             if (_closed) return;
             _closed = true;
+            SetHwpFocusBar(null);
             OfficeFindBar.SetSource(null);
             OfficeFindBar.Suspend();
             _cancel.Cancel();
@@ -84,6 +85,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
             CopyButton.IsEnabled = _preview.Text.Length > 0;
             if (result.Source is not null)
             {
+                InitializeHwpFocus();
                 _pages = new HwpPagePane(PageHost, () => EditorEscapeRequested?.Invoke());
                 if (_bottomOverlay is { } overlay) _pages.SetBottomOverlay(overlay);
                 _pages.Failed += PageFailed;
@@ -107,7 +109,9 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
             if (!_closed && result.Source is not null && _pages is { } pane)
             {
                 await pane.OpenAsync(result.Source, _cancel.Token);
-                if (!_closed) UpdateOfficeSearchSource();
+                if (_closed) return;
+                UpdateOfficeSearchSource();
+                if (_showPages && pane.PageCount > 0) FocusHwpReader(initial: true);
             }
         }
         catch (OperationCanceledException) { }
@@ -218,6 +222,7 @@ public sealed partial class OfficeTextView : UserControl, IContentStateSource, I
     public void SetBottomOverlay(object overlay)
     {
         _bottomOverlay = overlay;
+        if (_hwpFocusBar is not null) SetHwpFocusBar(overlay as UIElement ?? BottomBar);
         _pages?.SetBottomOverlay(overlay);
         _graphics?.SetBottomOverlay(overlay);
     }

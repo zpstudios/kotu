@@ -294,7 +294,15 @@ public sealed partial class ReadOnlyFindBar : UserControl
         return true;
     }
 
-    private static bool Within(DependencyObject? element, DependencyObject? ancestor)
+    internal bool CanFocusDocument(XamlRoot root, DependencyObject? focused)
+    {
+        if (_source is null || _suspended || _composing || _flyoutOpen || Opacity == 0 ||
+            !ReferenceEquals(XamlRoot, root) || IsPassThrough(focused) || HasOtherTextInput(focused)) return false;
+        try { return !HasOtherPopup(root); }
+        catch { return false; }
+    }
+
+    internal static bool Within(DependencyObject? element, DependencyObject? ancestor)
     {
         if (ancestor is null) return false;
         for (var depth = 0; element is not null && depth < 64; depth++, element = VisualTreeHelper.GetParent(element))

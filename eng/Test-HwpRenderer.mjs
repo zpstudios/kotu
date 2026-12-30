@@ -65,11 +65,16 @@ async function testPageViewer() {
   const viewer = new URL('../src/KOTU.Module.Document/HwpViewer/', import.meta.url);
   const html = await readFile(new URL('index.html', viewer), 'utf8');
   assert.doesNotMatch(html, /<(button|nav)\b/i, 'Page and fit controls belong in the native document toolbar');
+  assert.match(html, /<main\b[^>]*\btabindex="0"/, 'The scroll viewport must accept keyboard focus');
   const messages = [];
   const bridge = Object.assign(new EventTarget(), { postMessage: message => messages.push(message) });
   const window = Object.assign(new EventTarget(), { chrome: { webview: bridge } });
   const viewport = {
     dataset: {}, clientWidth: 600, clientHeight: 600, scrollTop: 0, scrollLeft: 0,
+    focus(options) {
+      assert.equal(options?.preventScroll, true, 'Refocusing must preserve the reading position');
+      document.activeElement = this;
+    },
     getBoundingClientRect() { return { left: 0, top: 0 }; },
     scrollTo(_left, top) { this.scrollTop = top; }, scrollBy() {}
   };
@@ -96,7 +101,10 @@ async function testPageViewer() {
   class CandidateImage { async decode() { if (decodeGate) await decodeGate; } }
   const timers = new Map();
   let timerId = 0;
+  const body = {};
+  let focused = false;
   const document = {
+    body, activeElement: body, hasFocus: () => focused,
     querySelector: selector => selector === '#page' ? page : selector === '#search-overlay' ? overlay : viewport,
     createElementNS() { return { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }; }
   };
@@ -115,6 +123,18 @@ async function testPageViewer() {
   }
   await show(0);
   viewport.scrollTop = 150;
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(document.activeElement, body, 'An inactive WebView must not take focus');
+  focused = true;
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(document.activeElement, viewport, 'The first key works without clicking the page');
+  document.activeElement = page;
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(document.activeElement, page, 'A focused child retains ownership');
+  document.activeElement = body;
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(document.activeElement, viewport, 'Returning from the native bar restores the scroll target');
+  assert.equal(viewport.scrollTop, 150);
   for (const mode of ['ActualSize', 'FitWidth', 'FitHeight', 'Contain']) {
     const fraction = viewport.scrollTop / page.clientHeight;
     send({ kind: 'fit', mode });
@@ -138,6 +158,17 @@ async function testPageViewer() {
   for (const [key, kind] of [['f', 'reapply'], ['a', 'original'], ['PageDown', 'next'], ['PageUp', 'previous']]) {
     assert.equal(press(key), true, key);
     assert.equal(messages.at(-1)?.kind, kind);
+    const count = messages.length;
+    assert.equal(press(key, { repeat: true }), true);
+    assert.equal(press(key, { isComposing: true }), false);
+    assert.equal(press(key, { keyCode: 229 }), false);
+    assert.equal(messages.length, count, 'Held or composing keys must not send another command');
+  }
+  for (const key of ['ArrowUp', 'ArrowDown']) {
+    const count = messages.length;
+    assert.equal(press(key), false, 'Leave scrolling to the focused viewport');
+    assert.equal(press(key, { repeat: true }), false);
+    assert.equal(messages.length, count, 'Arrows never turn pages');
   }
   assert.equal(press('+', { ctrlKey: true }), true);
   assert.equal(viewport.dataset.fit, 'Manual');
@@ -223,6 +254,9 @@ async function testPageViewer() {
   assert.equal(press('Enter'), false);
   assert.equal(press('Escape'), true);
   window.dispatchEvent(new Event('pagehide'));
+  document.activeElement = body;
+  window.dispatchEvent(new Event('focus'));
+  assert.equal(document.activeElement, body, 'A closed viewer must not reclaim focus');
   assert.equal(press('Escape'), false);
   assert.equal(messages.filter(message => message.kind === 'escape').length, 2);
   assert.ok(!messages.some(message => message.kind === 'failed'));
